@@ -1,0 +1,264 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError } from '../api'
+
+type Provider = 'openrouter' | 'anthropic' | 'custom'
+
+interface Settings {
+  provider: Provider
+  baseUrl: string | null
+  model: string
+  apiKeyHint: string | null
+  systemPrompt: string
+  maxTokens: number
+  cooldownSeconds: number
+  dailyLimit: number
+  botEnabled: boolean
+  botTrigger: string
+}
+
+interface FreeModel {
+  id: string
+  name: string
+}
+
+interface TestResult {
+  ok: boolean
+  model: string
+  reply: string | null
+  error?: string
+}
+
+const DEFAULT_MODEL: Record<Provider, string> = {
+  openrouter: 'openrouter/free',
+  anthropic: 'claude-haiku-5-5',
+  custom: '',
+}
+
+export default function SettingsPage() {
+  const [form, setForm] = useState<Settings | null>(null)
+  const [newKey, setNewKey] = useState('')
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [test, setTest] = useState<TestResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [freeModels, setFreeModels] = useState<FreeModel[]>([])
+
+  useEffect(() => {
+    api<Settings>('/settings')
+      .then(setForm)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Erro ao carregar.'))
+    api<{ models: FreeModel[] }>('/models')
+      .then((data) => setFreeModels(data.models))
+      .catch(() => setFreeModels([]))
+  }, [])
+
+  if (!form) return error ? <p className="error">{error}</p> : <p>Carregando…</p>
+
+  function update<K extends keyof Settings>(key: K, value: Settings[K]) {
+    setForm((prev) => (prev ? { ...prev, [key]: value } : prev))
+  }
+
+  function changeProvider(provider: Provider) {
+    setForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            provider,
+            model: DEFAULT_MODEL[provider] || prev.model,
+            baseUrl: provider === 'custom' ? prev.baseUrl : null,
+          }
+        : prev,
+    )
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (!form) return
+    setBusy(true)
+    setMessage(null)
+    setError(null)
+    try {
+      const saved = await api<Settings>('/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          provider: form.provider,
+          baseUrl: form.provider === 'custom' ? form.baseUrl : null,
+          model: form.model,
+          apiKey: newKey || null,
+          systemPrompt: form.systemPrompt,
+          maxTokens: form.maxTokens,
+          cooldownSeconds: form.cooldownSeconds,
+          dailyLimit: form.dailyLimit,
+          botEnabled: form.botEnabled,
+          botTrigger: form.botTrigger,
+        }),
+      })
+      setForm(saved)
+      setNewKey('')
+      setMessage('Configuração salva.')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Não foi possível salvar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runTest() {
+    setBusy(true)
+    setTest(null)
+    try {
+      setTest(await api<TestResult>('/settings/test', { method: 'POST' }))
+    } catch (err) {
+      setTest({ ok: false, model: form!.model, reply: null, error: (err as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section>
+      <h2>Configuração de IA</h2>
+      <form className="card form" onSubmit={save}>
+        <label>
+          Provedor
+          <select
+            value={form.provider}
+            onChange={(e) => changeProvider(e.target.value as Provider)}
+          >
+            <option value="openrouter">OpenRouter</option>
+            <option value="anthropic">Anthropic (direto)</option>
+            <option value="custom">Endpoint personalizado (OpenAI-compatível)</option>
+          </select>
+        </label>
+
+        {form.provider === 'custom' && (
+          <label>
+            Endereço do endpoint
+            <input
+              value={form.baseUrl ?? ''}
+              onChange={(e) => update('baseUrl', e.target.value)}
+              placeholder="https://exemplo.com/v1"
+            />
+          </label>
+        )}
+
+        <label>
+          Modelo
+          {form.provider === 'openrouter' && freeModels.length > 0 ? (
+            <select value={form.model} onChange={(e) => update('model', e.target.value)} required>
+              {!freeModels.some((m) => m.id === form.model) && (
+                <option value={form.model}>{form.model} (salvo)</option>
+              )}
+              {freeModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id === 'openrouter/free'
+                    ? 'Roteador: melhor modelo gratuito disponível (openrouter/free)'
+                    : `${m.name} (${m.id})`}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={form.model} onChange={(e) => update('model', e.target.value)} required />
+          )}
+          {form.provider === 'openrouter' && (
+            <small className="muted">Só modelos gratuitos com suporte a ferramentas.</small>
+          )}
+        </label>
+
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={form.botEnabled}
+            onChange={(e) => update('botEnabled', e.target.checked)}
+          />
+          Bot respondendo no chat
+        </label>
+
+        <label>
+          Palavra do gatilho no chat
+          <div className="row">
+            <span className="muted">@</span>
+            <input
+              type="text"
+              value={form.botTrigger}
+              maxLength={16}
+              pattern="[A-Za-z0-9_]{2,16}"
+              onChange={(e) => update('botTrigger', e.target.value.trim())}
+            />
+          </div>
+          <small className="muted">
+            Os jogadores escrevem @{form.botTrigger || 'claude'} seguido da pergunta. Use só letras, números e _ (2 a 16 caracteres).
+          </small>
+        </label>
+
+        <label>
+          Chave da API
+          <input
+            type="password"
+            value={newKey}
+            onChange={(e) => setNewKey(e.target.value)}
+            placeholder={form.apiKeyHint ? `Atual: ${form.apiKeyHint} (deixe vazio para manter)` : 'Cole a chave aqui'}
+            autoComplete="off"
+          />
+        </label>
+
+        <div className="row">
+          <label>
+            Máximo de tokens na resposta
+            <input
+              type="number"
+              min={50}
+              max={1000}
+              value={form.maxTokens}
+              onChange={(e) => update('maxTokens', Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Cooldown por jogador (segundos)
+            <input
+              type="number"
+              min={0}
+              max={3600}
+              value={form.cooldownSeconds}
+              onChange={(e) => update('cooldownSeconds', Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Limite de perguntas por dia
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              value={form.dailyLimit}
+              onChange={(e) => update('dailyLimit', Number(e.target.value))}
+            />
+          </label>
+        </div>
+
+        {message && <p className="ok">{message}</p>}
+        {error && <p className="error">{error}</p>}
+
+        <div className="row">
+          <button type="submit" disabled={busy}>
+            Salvar
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={runTest}>
+            Testar conexão
+          </button>
+        </div>
+
+        {test && (
+          <div className={test.ok ? 'ok' : 'error'}>
+            {test.ok ? (
+              <>
+                Conexão funcionando com <strong>{test.model}</strong>. Resposta: “{test.reply}”
+              </>
+            ) : (
+              <>Falhou: {test.error}</>
+            )}
+          </div>
+        )}
+      </form>
+    </section>
+  )
+}

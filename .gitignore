@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 .env
 *.env
+tmp/
+dist/
+.adonisjs/
+panel/api/.admin-credentials
+*.log
+panel/api/knowledge-local/

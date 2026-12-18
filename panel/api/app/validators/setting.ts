@@ -1,0 +1,26 @@
+import vine from '@vinejs/vine'
+
+export const updateSettingValidator = vine.create({
+  provider: vine.enum(['openrouter', 'anthropic', 'custom'] as const),
+  baseUrl: vine.string().trim().url().maxLength(255).nullable().optional(),
+  model: vine.string().trim().minLength(2).maxLength(128),
+  /** Opcional: se vier vazio ou não vier, a chave atual é mantida. */
+  apiKey: vine.string().trim().minLength(10).maxLength(300).nullable().optional(),
+  systemPrompt: vine.string().trim().minLength(10).maxLength(2000),
+  maxTokens: vine.number().min(50).max(1000),
+  cooldownSeconds: vine.number().min(0).max(3600),
+  dailyLimit: vine.number().min(0).max(10000),
+  botEnabled: vine.boolean().optional(),
+  /** Palavra após o @ (sem o @). Só letras, números e _, para nunca quebrar a regex do parser. */
+  botTrigger: vine
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_]{2,16}$/)
+    .optional(),
+})
+
+export const sandboxValidator = vine.create({
+  question: vine.string().trim().minLength(1).maxLength(300),
+  /** Rascunho de prompt para prévia. Não é salvo; se vier vazio, usa o prompt salvo. */
+  systemPrompt: vine.string().trim().minLength(10).maxLength(2000).nullable().optional(),
+})

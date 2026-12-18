@@ -1,0 +1,121 @@
+import env from '#start/env'
+import Setting from '#models/setting'
+import Response from '#models/response'
+import { runAsk } from '#services/ask_service'
+import { rconConfigFromEnv, sendChatLine } from '#services/rcon/commands'
+import { Cooldown } from '#services/chat/limits'
+import { createPipeline, type PipelineDeps } from '#services/chat/pipeline'
+import { FileSource, SshSource, type LineSource } from '#services/chat/source'
+import { recordEvent } from '#services/chat/events'
+import { DateTime } from 'luxon'
+import logger from '@adonisjs/core/services/logger'
+
+/** Fonte conforme o ambiente. Sem CHAT_LOG_SOURCE, devolve null. */
+export function createLineSource(): LineSource | null {
+  const kind = env.get('CHAT_LOG_SOURCE')
+  if (kind === 'file') {
+    const path = env.get('CHAT_LOG_PATH')
+    if (!path) throw new Error('CHAT_LOG_PATH não configurado.')
+    return new FileSource(path)
+  }
+  if (kind === 'ssh') {
+    const host = env.get('CHAT_LOG_SSH_HOST')
+    const file = env.get('CHAT_LOG_SSH_FILE')
+    if (!host || !file) throw new Error('CHAT_LOG_SSH_HOST ou CHAT_LOG_SSH_FILE não configurado.')
+    return new SshSource(host, file)
+  }
+  return null
+}
+
+/** Segundos de cooldown lidos das configurações a cada linha. */
+export const liveCooldown = { seconds: 30 }
+
+/** Dependências reais do pipeline: banco, IA e RCON. */
+export function defaultDeps(cooldown: Cooldown): PipelineDeps {
+  return {
+    cooldown,
+    async settings() {
+      const s = await Setting.current()
+      liveCooldown.seconds = s.cooldownSeconds
+      return {
+        botEnabled: Boolean(s.botEnabled),
+        botTrigger: s.botTrigger,
+        cooldownSeconds: s.cooldownSeconds,
+        dailyLimit: s.dailyLimit,
+      }
+    },
+    async countChatToday() {
+      const start = DateTime.now().startOf('day').toSQL()!
+      const total = await Response.query()
+        .where('source', 'chat')
+        .where('created_at', '>=', start)
+        .count('* as total')
+      return Number(total[0].$extras.total)
+    },
+    ask: async (question, player) => runAsk({ question, source: 'chat', player }),
+    async send(line) {
+      const rcon = rconConfigFromEnv()
+      if (!rcon) {
+        await recordEvent('rcon_error', null, 'RCON não configurado')
+        return
+      }
+      try {
+        await sendChatLine(rcon, line)
+      } catch (error) {
+        // Sem nova tentativa: a mensagem pode já ter chegado. Só registra o motivo.
+        await recordEvent('rcon_error', null, (error as Error).message)
+      }
+    },
+    async event(type, player, reason) {
+      await recordEvent(type, player, reason)
+    },
+  }
+}
+
+/** Liga a fonte de log ao pipeline. Reconecta com espera crescente, sem reenviar linhas antigas. */
+export class ChatService {
+  private controller: AbortController | null = null
+  private cooldown = new Cooldown(() => liveCooldown.seconds)
+
+  get running() {
+    return this.controller !== null
+  }
+
+  start(): boolean {
+    if (this.running) return true
+    const source = createLineSource()
+    if (!source) return false
+    this.controller = new AbortController()
+    this.cooldown = new Cooldown(() => liveCooldown.seconds)
+    void this.loop(source, this.controller.signal)
+    return true
+  }
+
+  stop(): void {
+    this.controller?.abort()
+    this.controller = null
+  }
+
+  private async loop(source: LineSource, signal: AbortSignal): Promise<void> {
+    const handle = createPipeline(defaultDeps(this.cooldown))
+    let delay = 2000
+    while (!signal.aborted) {
+      try {
+        for await (const line of source.lines(signal)) {
+          delay = 2000
+          try {
+            await handle(line)
+          } catch (error) {
+            logger.warn({ reason: (error as Error).name }, 'chat: linha ignorada por erro')
+          }
+        }
+      } catch (error) {
+        logger.warn({ reason: (error as Error).message }, 'chat: fonte de log interrompida')
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      delay = Math.min(delay * 2, 60_000)
+    }
+  }
+}
+
+export const chatService = new ChatService()
