@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react'
+import { api, ApiError } from '../api'
+
+interface Status {
+  botEnabled: boolean
+  blockedToday: Record<string, number>
+  budget: { spentTodayUsd: number; dailyCapUsd: number; pricesConfigured: boolean }
+  provider: string
+  model: string
+  keyConfigured: boolean
+  dailyLimit: number
+  today: { total: number; errors: number }
+  serverTime: string
+}
+
+const BLOCK_LABELS: Record<string, string> = {
+  disabled: 'Bot desligado',
+  too_long: 'Pergunta longa',
+  cooldown: 'Cooldown',
+  daily_limit: 'Limite diário',
+  budget: 'Orçamento',
+  filter: 'Filtro de saída',
+  rcon_error: 'Falha ao enviar ao chat',
+}
+
+export default function StatusPage() {
+  const [status, setStatus] = useState<Status | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api<Status>('/status')
+      .then(setStatus)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Erro ao carregar status.'))
+  }, [])
+
+  if (error) return <p className="error">{error}</p>
+  if (!status) return <p>Carregando…</p>
+
+  return (
+    <section>
+      <h2>Status</h2>
+      <div className="grid">
+        <div className="card">
+          <span>Provedor</span>
+          <strong>{status.provider}</strong>
+        </div>
+        <div className="card">
+          <span>Modelo</span>
+          <strong>{status.model}</strong>
+        </div>
+        <div className="card">
+          <span>Chave</span>
+          <strong>{status.keyConfigured ? 'Configurada' : 'Não configurada'}</strong>
+        </div>
+        <div className="card">
+          <span>Perguntas hoje</span>
+          <strong>
+            {status.today.total} / {status.dailyLimit}
+          </strong>
+        </div>
+        <div className="card">
+          <span>Erros hoje</span>
+          <strong>{status.today.errors}</strong>
+        </div>
+        <div className="card">
+          <span>Bot no chat</span>
+          <strong>{status.botEnabled ? 'Ligado' : 'Desligado'}</strong>
+        </div>
+        <div className="card">
+          <span>Gasto de hoje (estimado)</span>
+          <strong>
+            US$ {status.budget.spentTodayUsd.toFixed(4)} / {status.budget.dailyCapUsd.toFixed(4)}
+          </strong>
+          {!status.budget.pricesConfigured && <small className="muted">Preços não configurados</small>}
+        </div>
+      </div>
+
+      <h3>Bloqueios de hoje</h3>
+      {Object.keys(status.blockedToday).length === 0 ? (
+        <p className="muted">Nenhum bloqueio.</p>
+      ) : (
+        <table>
+          <tbody>
+            {Object.entries(status.blockedToday).map(([type, total]) => (
+              <tr key={type}>
+                <td>{BLOCK_LABELS[type] ?? type}</td>
+                <td>{total}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
