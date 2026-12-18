@@ -19,6 +19,11 @@ export interface PipelineDeps {
   commandCooldown: Cooldown
   /** Executa um comando fixo no servidor e devolve o texto pronto para o chat. Lança erro se falhar. */
   command(name: Exclude<ChatCommand, 'ajuda'>): Promise<string>
+  /** Cache de respostas. lookup devolve a chave e, se houver, a resposta salva (e registra o acerto). */
+  cache: {
+    lookup(question: string, player: string): Promise<{ key: string; answer: string | null }>
+    save(key: string, answer: string): Promise<void>
+  }
 }
 
 /**
@@ -106,8 +111,17 @@ export function createPipeline(deps: PipelineDeps) {
       return
     }
 
-    // 9. Chama a IA (ask já aplica orçamento e filtro de saída).
+    // 8. Pergunta já respondida com o mesmo contexto? Acerto não chama a IA nem gasta orçamento.
     deps.cooldown.start(player)
+    const cached = await deps.cache.lookup(question, player)
+    if (cached.answer) {
+      for (const piece of splitText(cached.answer)) {
+        await deps.send(`${BOT_PREFIX} ${piece}`)
+      }
+      return
+    }
+
+    // 9. Chama a IA (ask já aplica orçamento e filtro de saída).
     const outcome = await deps.ask(question, player)
 
     if (outcome.blockedBy === 'budget') {
@@ -124,6 +138,11 @@ export function createPipeline(deps: PipelineDeps) {
     // 10. Divide e envia, uma linha por pedaço.
     for (const piece of splitText(response.answer)) {
       await deps.send(`${BOT_PREFIX} ${piece}`)
+    }
+
+    // Só guarda resposta que não depende de dados ao vivo e não foi censurada pelo filtro.
+    if (!outcome.usedTools && !outcome.filtered) {
+      await deps.cache.save(cached.key, response.answer)
     }
   }
 }

@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { DateTime } from 'luxon'
 import AnswerCacheEntry from '#models/answer_cache_entry'
+import Response from '#models/response'
 import {
   MAX_ENTRIES,
   cacheKey,
@@ -9,6 +10,7 @@ import {
   knowledgeFingerprint,
   prune,
   putCached,
+  recordCacheHit,
 } from '#services/cache/answer_cache'
 
 const BASE = {
@@ -17,6 +19,7 @@ const BASE = {
   model: 'openrouter/free',
   systemPrompt: 'Responda em português.',
   knowledgeFingerprint: 'abc123',
+  toolsEnabled: false,
 }
 const T0 = DateTime.fromISO('2026-12-18T12:00:00')
 
@@ -97,5 +100,17 @@ test.group('cache de respostas: armazenamento', (group) => {
     const total = await AnswerCacheEntry.query().count('* as total')
     assert.equal(Number(total[0].$extras.total), MAX_ENTRIES)
     assert.isNotNull(await AnswerCacheEntry.query().where('key', 'k0').first())
+  })
+})
+
+test.group('cache de respostas: registro de acerto', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+
+  test('acerto vira linha source cache, fora da cota de chat', async ({ assert }) => {
+    await recordCacheHit({ question: 'qual a dificuldade?', player: 'davizx_', answer: 'Difícil.', provider: 'openrouter', model: 'openrouter/free' })
+    const cache = await Response.query().where('source', 'cache').count('* as total')
+    const chat = await Response.query().where('source', 'chat').count('* as total')
+    assert.equal(Number(cache[0].$extras.total), 1)
+    assert.equal(Number(chat[0].$extras.total), 0)
   })
 })

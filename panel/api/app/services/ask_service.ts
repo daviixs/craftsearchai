@@ -25,6 +25,10 @@ export interface AskOutcome {
   response: Response
   /** 'budget' quando o teto impediu a chamada; null caso contrário. */
   blockedBy: 'budget' | null
+  /** Resposta dependeu de ferramenta (dados ao vivo). Não deve ir para o cache. */
+  usedTools: boolean
+  /** O filtro de saída trocou o texto. Não deve ir para o cache. */
+  filtered: boolean
 }
 
 /** Faz a pergunta e devolve a linha do histórico. */
@@ -68,19 +72,27 @@ export async function runAsk(input: AskInput): Promise<AskOutcome> {
     row.status = 'error'
     row.error = BUDGET_MESSAGE
     await recordEvent('budget', row.player, `gasto ${spent.toFixed(4)} de ${dailyCapUsd().toFixed(4)}`)
-    return { response: row, blockedBy: 'budget' }
+    return { response: row, blockedBy: 'budget', usedTools: false, filtered: false }
   }
 
   const secrets = [setting.apiKey, rcon?.password].filter((s): s is string => Boolean(s))
 
+  let usedTools = false
+  let wasFiltered = false
   try {
     const provider = createProvider(setting)
-    const result = tools.length > 0
-      ? await answerWithTools(provider, request, tools)
-      : await provider.complete(request)
+    let result: { text: string; inputTokens: number | null; outputTokens: number | null }
+    if (tools.length > 0) {
+      const looped = await answerWithTools(provider, request, tools)
+      usedTools = looped.usedTools
+      result = looped
+    } else {
+      result = await provider.complete(request)
+    }
 
     const filtered = filterOutput(result.text, secrets)
     if (filtered.blockedBy) {
+      wasFiltered = true
       await recordEvent('filter', row.player, filtered.blockedBy)
     }
     if (!filtered.text) throw new AiProviderError('Resposta vazia do provedor.')
@@ -95,5 +107,5 @@ export async function runAsk(input: AskInput): Promise<AskOutcome> {
   }
 
   await row.save()
-  return { response: row, blockedBy: null }
+  return { response: row, blockedBy: null, usedTools, filtered: wasFiltered }
 }

@@ -5,6 +5,15 @@ import { runAsk } from '#services/ask_service'
 import { rconConfigFromEnv, runCommand, sendChatLine } from '#services/rcon/commands'
 import { Cooldown } from '#services/chat/limits'
 import { formatDifficulty, formatOnline, type ChatCommand } from '#services/chat/commands'
+import {
+  CACHE_TTL_HOURS,
+  cacheKey,
+  currentFingerprint,
+  getCached,
+  putCached,
+  recordCacheHit,
+} from '#services/cache/answer_cache'
+import { activeTools } from '#services/tools/registry'
 import { createPipeline, type PipelineDeps } from '#services/chat/pipeline'
 import { FileSource, SshSource, type LineSource } from '#services/chat/source'
 import { recordEvent } from '#services/chat/events'
@@ -62,6 +71,27 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
       if (!rcon) throw new Error('RCON não configurado.')
       if (name === 'online') return formatOnline(await runCommand(rcon, 'list'))
       return formatDifficulty(await runCommand(rcon, 'difficulty'))
+    },
+    cache: {
+      async lookup(question, player) {
+        const s = await Setting.current()
+        const key = cacheKey({
+          question,
+          provider: s.provider,
+          model: s.model,
+          systemPrompt: s.systemPrompt,
+          knowledgeFingerprint: await currentFingerprint(),
+          toolsEnabled: activeTools(rconConfigFromEnv()).length > 0,
+        })
+        const answer = await getCached(key)
+        if (answer) {
+          await recordCacheHit({ question, player, answer, provider: s.provider, model: s.model })
+        }
+        return { key, answer }
+      },
+      async save(key, answer) {
+        await putCached(key, answer, CACHE_TTL_HOURS)
+      },
     },
     ask: async (question, player) => runAsk({ question, source: 'chat', player }),
     async send(line) {

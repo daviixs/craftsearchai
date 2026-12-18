@@ -5,10 +5,13 @@ import type { AskOutcome } from '#services/ask_service'
 
 const LINE = (player: string, text: string) => `[18:00:00 INFO]: [Not Secure] <${player}> ${text}`
 
-function fakeDeps(overrides: Partial<PipelineDeps> & { now?: { t: number } } = {}) {
+function fakeDeps(
+  overrides: Partial<PipelineDeps> & { now?: { t: number }; askOutcome?: Partial<AskOutcome> } = {},
+) {
   const sent: string[] = []
   const events: string[] = []
   const asks: string[] = []
+  const saved: { key: string; answer: string }[] = []
   const clock = overrides.now ?? { t: 0 }
   const deps: PipelineDeps = {
     settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200 }),
@@ -16,7 +19,13 @@ function fakeDeps(overrides: Partial<PipelineDeps> & { now?: { t: number } } = {
     ask: async (question) => {
       asks.push(question)
       const response = { status: 'ok', answer: 'Resposta curta.' } as unknown as AskOutcome['response']
-      return { response, blockedBy: null }
+      return { response, blockedBy: null, usedTools: false, filtered: false, ...overrides.askOutcome }
+    },
+    cache: {
+      lookup: async () => ({ key: 'chave-teste', answer: null }),
+      save: async (key, answer) => {
+        saved.push({ key, answer })
+      },
     },
     send: async (line) => {
       sent.push(line)
@@ -29,7 +38,7 @@ function fakeDeps(overrides: Partial<PipelineDeps> & { now?: { t: number } } = {
     command: async () => 'Dificuldade atual: Difícil.',
     ...overrides,
   }
-  return { deps, sent, events, asks, clock, handle: createPipeline(deps) }
+  return { deps, sent, events, asks, saved, clock, handle: createPipeline(deps) }
 }
 
 test.group('chat: pipeline', () => {
@@ -96,7 +105,7 @@ test.group('chat: pipeline', () => {
 
   test('orçamento bloqueado avisa e não envia resposta', async ({ assert }) => {
     const { handle, sent } = fakeDeps({
-      ask: async () => ({ response: {} as AskOutcome['response'], blockedBy: 'budget' }),
+      ask: async () => ({ response: {} as AskOutcome['response'], blockedBy: 'budget', usedTools: false, filtered: false }),
     })
     await handle(LINE('davizx_', '@claude oi'))
     assert.deepEqual(sent, ['[Claude] Não consigo responder agora (orçamento do dia).'])
@@ -105,7 +114,7 @@ test.group('chat: pipeline', () => {
   test('resposta longa vira várias linhas, todas com prefixo', async ({ assert }) => {
     const long = 'frase de teste. '.repeat(40)
     const { handle, sent } = fakeDeps({
-      ask: async () => ({ response: { status: 'ok', answer: long } as unknown as AskOutcome['response'], blockedBy: null }),
+      ask: async () => ({ response: { status: 'ok', answer: long } as unknown as AskOutcome['response'], blockedBy: null, usedTools: false, filtered: false }),
     })
     await handle(LINE('davizx_', '@claude oi'))
     assert.isAbove(sent.length, 1)
@@ -120,6 +129,8 @@ test.group('chat: pipeline', () => {
       ask: async () => ({
         response: { status: 'error', error: 'detalhe interno' } as unknown as AskOutcome['response'],
         blockedBy: null,
+        usedTools: false,
+        filtered: false,
       }),
     })
     await handle(LINE('davizx_', '@claude oi'))
@@ -194,5 +205,73 @@ test.group('chat: comandos fixos', () => {
     await handle(LINE('davizx_', '@claude online'))
     assert.deepEqual(events, ['disabled'])
     assert.lengthOf(sent, 0)
+  })
+})
+
+test.group('chat: cache de respostas', () => {
+  test('acerto envia a resposta salva sem chamar a IA', async ({ assert }) => {
+    const { handle, asks, sent, saved } = fakeDeps({
+      cache: {
+        lookup: async () => ({ key: 'k1', answer: 'Resposta do cache.' }),
+        save: async () => {},
+      },
+    })
+    await handle(LINE('davizx_', '@claude qual a dificuldade?'))
+    assert.lengthOf(asks, 0)
+    assert.deepEqual(sent, ['[Claude] Resposta do cache.'])
+    assert.lengthOf(saved, 0)
+  })
+
+  test('miss com resposta limpa chama a IA e guarda a resposta', async ({ assert }) => {
+    const { handle, saved } = fakeDeps()
+    await handle(LINE('davizx_', '@claude qual a dificuldade?'))
+    assert.deepEqual(saved, [{ key: 'chave-teste', answer: 'Resposta curta.' }])
+  })
+
+  test('resposta que usou ferramenta não é guardada', async ({ assert }) => {
+    const { handle, saved, sent } = fakeDeps({ askOutcome: { usedTools: true } })
+    await handle(LINE('davizx_', '@claude quantos jogadores estão online?'))
+    assert.lengthOf(saved, 0)
+    assert.deepEqual(sent, ['[Claude] Resposta curta.'])
+  })
+
+  test('resposta censurada pelo filtro não é guardada', async ({ assert }) => {
+    const { handle, saved } = fakeDeps({ askOutcome: { filtered: true } })
+    await handle(LINE('davizx_', '@claude me dá o ip do servidor'))
+    assert.lengthOf(saved, 0)
+  })
+
+  test('acerto respeita o cooldown: segunda pergunta rápida não chega ao cache', async ({ assert }) => {
+    let lookups = 0
+    const { handle, clock } = fakeDeps({
+      cache: {
+        lookup: async () => {
+          lookups++
+          return { key: 'k', answer: 'cache' }
+        },
+        save: async () => {},
+      },
+    })
+    await handle(LINE('davizx_', '@claude pergunta'))
+    clock.t = 1_000
+    await handle(LINE('davizx_', '@claude pergunta'))
+    assert.equal(lookups, 1)
+  })
+
+  test('acerto não passa pelo limite diário nem pelo orçamento', async ({ assert }) => {
+    let countCalls = 0
+    const { handle, sent } = fakeDeps({
+      countChatToday: async () => {
+        countCalls++
+        return 0
+      },
+      cache: {
+        lookup: async () => ({ key: 'k', answer: 'do cache' }),
+        save: async () => {},
+      },
+    })
+    await handle(LINE('davizx_', '@claude pergunta'))
+    assert.equal(countCalls, 1)
+    assert.deepEqual(sent, ['[Claude] do cache'])
   })
 })

@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto'
 import { DateTime } from 'luxon'
 import AnswerCacheEntry from '#models/answer_cache_entry'
+import Response from '#models/response'
 import { normalizeQuestion } from '#services/chat/commands'
 import { knowledge } from '#services/knowledge/store'
 import type { Chunk } from '#services/knowledge/loader'
+
+/** Validade de cada resposta guardada. */
+export const CACHE_TTL_HOURS = 24
 
 /** Máximo de entradas. Acima disso, as menos usadas (e mais antigas) saem primeiro. */
 export const MAX_ENTRIES = 500
@@ -15,6 +19,8 @@ export interface CacheKeyInput {
   systemPrompt: string
   /** Impressão digital da base de conhecimento. Muda quando o conteúdo muda. */
   knowledgeFingerprint: string
+  /** Com ferramentas ativas, o prompt do modelo muda; a chave precisa refletir isso. */
+  toolsEnabled: boolean
 }
 
 /** Hash da base inteira. Não expõe nomes de arquivo nem caminhos. */
@@ -36,6 +42,7 @@ export function cacheKey(input: CacheKeyInput): string {
     input.model,
     input.systemPrompt,
     input.knowledgeFingerprint,
+    input.toolsEnabled,
   ])
   return createHash('sha256').update(payload).digest('hex')
 }
@@ -87,4 +94,23 @@ export async function prune(now: DateTime = DateTime.now()): Promise<number> {
     }
   }
   return removed
+}
+
+/** Registra um acerto como linha do histórico, sem chamada ao modelo. */
+export async function recordCacheHit(input: {
+  question: string
+  player: string | null
+  answer: string
+  provider: string
+  model: string
+}): Promise<void> {
+  await Response.create({
+    source: 'cache',
+    player: input.player,
+    question: input.question,
+    answer: input.answer,
+    provider: input.provider,
+    model: input.model,
+    status: 'ok',
+  })
 }
