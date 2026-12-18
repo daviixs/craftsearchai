@@ -3,7 +3,9 @@ import { api, ApiError } from '../api'
 
 interface Status {
   botEnabled: boolean
+  botTrigger: string
   blockedToday: Record<string, number>
+  commandsToday: { name: string; total: number }[]
   budget: { spentTodayUsd: number; dailyCapUsd: number; pricesConfigured: boolean }
   provider: string
   model: string
@@ -74,6 +76,21 @@ export default function StatusPage() {
           {!status.budget.pricesConfigured && <small className="muted">Preços não configurados</small>}
         </div>
       </div>
+
+      <h3>Comandos do bot (sem IA)</h3>
+      <p className="muted">
+        Respondidos direto pelo servidor, sem gastar orçamento. Jogadores digitam @{status.botTrigger} seguido do comando.
+      </p>
+      <table>
+        <tbody>
+          {status.commandsToday.map((c) => (
+            <tr key={c.name}>
+              <td>{c.name}</td>
+              <td>{c.total} hoje</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
 
       <h3>Bloqueios de hoje</h3>
       {Object.keys(status.blockedToday).length === 0 ? (

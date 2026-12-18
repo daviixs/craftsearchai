@@ -6,6 +6,9 @@ import { parseDifficulty, parseList } from '#services/tools/tools'
  */
 export type ChatCommand = 'ajuda' | 'online' | 'dificuldade'
 
+/** Ordem de exibição no painel. */
+export const COMMAND_NAMES: readonly ChatCommand[] = ['ajuda', 'online', 'dificuldade']
+
 const ALIASES: Record<ChatCommand, readonly string[]> = {
   ajuda: ['ajuda', 'comandos'],
   online: ['online', 'jogadores', 'quem esta online'],

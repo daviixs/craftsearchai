@@ -178,3 +178,28 @@ test.group('painel: perguntas de teste (sandbox)', (group) => {
     assert.equal(page.data[0].question, 'b')
   })
 })
+
+test.group('painel: status dos comandos', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+
+  test('conta comandos do dia sem somar nos bloqueios', async ({ client, assert }) => {
+    const token = await login()
+    const ChatEvent = (await import('#models/chat_event')).default
+    await ChatEvent.createMany([
+      { type: 'command', player: 'davizx_', reason: 'online' },
+      { type: 'command', player: 'davizx_', reason: 'online' },
+      { type: 'command', player: 'Alb_Mercy', reason: 'ajuda' },
+      { type: 'cooldown', player: 'Alb_Mercy', reason: 'faltam 3 s' },
+    ])
+
+    const response = await client.get('/api/v1/status').header('Authorization', `Bearer ${token}`)
+    response.assertStatus(200)
+    const body = response.body() as {
+      commandsToday: { name: string; total: number }[]
+      blockedToday: Record<string, number>
+    }
+    const byName = Object.fromEntries(body.commandsToday.map((c) => [c.name, c.total]))
+    assert.deepEqual(byName, { ajuda: 1, online: 2, dificuldade: 0 })
+    assert.deepEqual(body.blockedToday, { cooldown: 1 })
+  })
+})
