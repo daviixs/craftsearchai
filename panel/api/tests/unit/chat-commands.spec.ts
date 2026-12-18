@@ -46,6 +46,7 @@ test.group('chat: formatação de comandos', () => {
     const lines = helpLines('bot')
     assert.isTrue(lines.some((l) => l.includes('@bot ajuda')))
     assert.isTrue(lines.some((l) => l.includes('@bot <pergunta>')))
+    assert.isTrue(lines.some((l) => l.includes('Sou uma IA')))
     assert.isTrue(lines.some((l) => l.includes('regras')))
   })
 

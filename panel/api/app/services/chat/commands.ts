@@ -49,7 +49,7 @@ export function helpLines(trigger: string): string[] {
   return [
     `Comandos sem IA, sem gastar orçamento: ${t} online (quem está jogando), ${t} dificuldade, ${t} ajuda.`,
     `Pergunte sobre o servidor com ${t} <pergunta>. Ex.: ${t} como faço o cadastro?`,
-    'Eu respondo sobre regras, cadastro, dificuldade e o mundo. Não passo IP, senhas nem dados internos.',
+    'Sou uma IA e converso sobre regras, cadastro, dificuldade e o mundo. Não passo IP, senhas nem dados internos.',
   ]
 }
 
