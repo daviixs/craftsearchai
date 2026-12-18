@@ -96,7 +96,7 @@ export class ResponseSchema extends BaseModel {
 }
 
 export class SettingSchema extends BaseModel {
-  static $columns = ['apiKeyEncrypted', 'baseUrl', 'botEnabled', 'botTrigger', 'cooldownSeconds', 'createdAt', 'dailyLimit', 'id', 'maxTokens', 'model', 'provider', 'systemPrompt', 'updatedAt'] as const
+  static $columns = ['apiKeyEncrypted', 'baseUrl', 'botEnabled', 'botTrigger', 'cacheTtlHours', 'cooldownSeconds', 'createdAt', 'dailyLimit', 'id', 'maxTokens', 'model', 'provider', 'systemPrompt', 'updatedAt'] as const
   $columns = SettingSchema.$columns
   @column()
   declare apiKeyEncrypted: string | null
@@ -106,6 +106,8 @@ export class SettingSchema extends BaseModel {
   declare botEnabled: boolean
   @column()
   declare botTrigger: string
+  @column()
+  declare cacheTtlHours: number
   @column()
   declare cooldownSeconds: number
   @column.dateTime({ autoCreate: true })

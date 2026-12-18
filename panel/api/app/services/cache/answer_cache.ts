@@ -6,9 +6,6 @@ import { normalizeQuestion } from '#services/chat/commands'
 import { knowledge } from '#services/knowledge/store'
 import type { Chunk } from '#services/knowledge/loader'
 
-/** Validade de cada resposta guardada. */
-export const CACHE_TTL_HOURS = 24
-
 /** Máximo de entradas. Acima disso, as menos usadas (e mais antigas) saem primeiro. */
 export const MAX_ENTRIES = 500
 
@@ -64,7 +61,10 @@ export async function getCached(key: string, now: DateTime = DateTime.now()): Pr
   return entry.answer
 }
 
-/** Guarda a resposta. Substitui a entrada anterior com a mesma chave. */
+/**
+ * Guarda a resposta. Substitui a entrada anterior com a mesma chave.
+ * Aproveita a gravação para tirar o que expirou, para o cache não crescer sem limite.
+ */
 export async function putCached(key: string, answer: string, ttlHours: number, now: DateTime = DateTime.now()) {
   await AnswerCacheEntry.query().where('key', key).delete()
   await AnswerCacheEntry.create({
@@ -74,6 +74,19 @@ export async function putCached(key: string, answer: string, ttlHours: number, n
     createdAt: now,
     expiresAt: now.plus({ hours: ttlHours }),
   })
+  await prune(now)
+}
+
+/** Apaga todas as entradas. Devolve quantas saíram. */
+export async function clearCache(): Promise<number> {
+  return Number(await AnswerCacheEntry.query().delete())
+}
+
+/** Números para o painel: entradas guardadas e acertos de hoje. */
+export async function cacheStats(since: DateTime): Promise<{ entries: number; hitsToday: number }> {
+  const entries = Number((await AnswerCacheEntry.query().count('* as total'))[0].$extras.total)
+  const hits = await Response.query().where('source', 'cache').where('created_at', '>=', since.toSQL()!).count('* as total')
+  return { entries, hitsToday: Number(hits[0].$extras.total) }
 }
 
 /**

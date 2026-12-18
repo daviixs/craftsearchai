@@ -6,7 +6,6 @@ import { rconConfigFromEnv, runCommand, sendChatLine } from '#services/rcon/comm
 import { Cooldown } from '#services/chat/limits'
 import { formatDifficulty, formatOnline, type ChatCommand } from '#services/chat/commands'
 import {
-  CACHE_TTL_HOURS,
   cacheKey,
   currentFingerprint,
   getCached,
@@ -90,7 +89,8 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         return { key, answer }
       },
       async save(key, answer) {
-        await putCached(key, answer, CACHE_TTL_HOURS)
+        const s = await Setting.current()
+        await putCached(key, answer, s.cacheTtlHours)
       },
     },
     ask: async (question, player) => runAsk({ question, source: 'chat', player }),

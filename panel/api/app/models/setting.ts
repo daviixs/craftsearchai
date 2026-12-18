@@ -6,6 +6,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   'Você é o assistente do servidor de Minecraft. Responda em português, em no máximo 2 frases curtas, sem markdown.'
 
 export const DEFAULT_BOT_TRIGGER = 'claude'
+export const DEFAULT_CACHE_TTL_HOURS = 24
 
 export default class Setting extends BaseModel {
   static table = 'settings'
@@ -44,6 +45,10 @@ export default class Setting extends BaseModel {
   @column({ columnName: 'bot_trigger' })
   declare botTrigger: string
 
+  /** Validade das respostas guardadas no cache, em horas. */
+  @column({ columnName: 'cache_ttl_hours' })
+  declare cacheTtlHours: number
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 
@@ -64,6 +69,7 @@ export default class Setting extends BaseModel {
       dailyLimit: 200,
       botEnabled: true,
       botTrigger: DEFAULT_BOT_TRIGGER,
+      cacheTtlHours: DEFAULT_CACHE_TTL_HOURS,
     })
   }
 

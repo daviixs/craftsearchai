@@ -3,6 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { DateTime } from 'luxon'
 import AnswerCacheEntry from '#models/answer_cache_entry'
 import Response from '#models/response'
+import User from '#models/user'
 import {
   MAX_ENTRIES,
   cacheKey,
@@ -112,5 +113,66 @@ test.group('cache de respostas: registro de acerto', (group) => {
     const chat = await Response.query().where('source', 'chat').count('* as total')
     assert.equal(Number(cache[0].$extras.total), 1)
     assert.equal(Number(chat[0].$extras.total), 0)
+  })
+})
+
+async function loginToken() {
+  const user = await User.create({ fullName: 'Admin', email: 'cache@test.local', password: 'senha-forte-123' })
+  const token = await User.accessTokens.create(user)
+  return token.value!.release()
+}
+
+test.group('cache: painel e limpeza automática', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+
+  test('limpar cache exige login e apaga tudo', async ({ client, assert }) => {
+    await putCached('a', 'resposta a', 24, T0)
+    await putCached('b', 'resposta b', 24, T0)
+
+    const unauthorized = await client.post('/api/v1/cache/clear')
+    unauthorized.assertStatus(401)
+
+    const token = await loginToken()
+    const response = await client.post('/api/v1/cache/clear').header('Authorization', `Bearer ${token}`)
+    response.assertStatus(200)
+    assert.equal((response.body() as { removed: number }).removed, 2)
+    assert.isNull(await getCached('a', T0))
+  })
+
+  test('status mostra entradas e acertos de hoje', async ({ client, assert }) => {
+    await putCached('a', 'resposta a', 24)
+    await recordCacheHit({ question: 'x', player: 'davizx_', answer: 'resposta a', provider: 'openrouter', model: 'openrouter/free' })
+    const token = await loginToken()
+    const response = await client.get('/api/v1/status').header('Authorization', `Bearer ${token}`)
+    const body = response.body() as { cache: { entries: number; hitsToday: number; ttlHours: number } }
+    assert.equal(body.cache.entries, 1)
+    assert.equal(body.cache.hitsToday, 1)
+    assert.equal(body.cache.ttlHours, 24)
+  })
+
+  test('validade do cache é limitada entre 1 e 168 horas', async ({ client, assert }) => {
+    const token = await loginToken()
+    const body = (hours: number) => ({
+      provider: 'openrouter',
+      model: 'openrouter/free',
+      systemPrompt: 'Responda em português, em até 2 frases.',
+      maxTokens: 300,
+      cooldownSeconds: 30,
+      dailyLimit: 200,
+      cacheTtlHours: hours,
+    })
+    const tooLong = await client.put('/api/v1/settings').header('Authorization', `Bearer ${token}`).json(body(500))
+    tooLong.assertStatus(422)
+    const ok = await client.put('/api/v1/settings').header('Authorization', `Bearer ${token}`).json(body(48))
+    ok.assertStatus(200)
+    assert.equal((ok.body() as { cacheTtlHours: number }).cacheTtlHours, 48)
+  })
+
+  test('gravar uma resposta tira as entradas expiradas', async ({ assert }) => {
+    await putCached('velha', 'antiga', 1, T0)
+    await putCached('nova', 'recente', 24, T0.plus({ hours: 3 }))
+    const total = await AnswerCacheEntry.query().count('* as total')
+    assert.equal(Number(total[0].$extras.total), 1)
+    assert.isNull(await getCached('velha', T0.plus({ hours: 3 })))
   })
 })

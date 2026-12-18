@@ -17,6 +17,8 @@ export const updateSettingValidator = vine.create({
     .trim()
     .regex(/^[A-Za-z0-9_]{2,16}$/)
     .optional(),
+  /** Validade do cache em horas. De 1 hora a 1 semana. */
+  cacheTtlHours: vine.number().min(1).max(168).optional(),
 })
 
 export const sandboxValidator = vine.create({

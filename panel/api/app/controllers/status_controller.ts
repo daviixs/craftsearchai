@@ -4,6 +4,8 @@ import ChatEvent from '#models/chat_event'
 import { DateTime } from 'luxon'
 import { dailyCapUsd, pricesConfigured, spentTodayUsd } from '#services/budget'
 import { COMMAND_NAMES } from '#services/chat/commands'
+import { cacheStats } from '#services/cache/answer_cache'
+import { costUsd } from '#services/budget'
 
 export default class StatusController {
   async show() {
@@ -39,9 +41,26 @@ export default class StatusController {
       total: Number(usage.find((row) => row.reason === name)?.$extras.total ?? 0),
     }))
 
+    // Economia estimada: cada acerto evita uma chamada, avaliada pelo custo médio das chamadas de hoje.
+    const stats = await cacheStats(startOfDay)
+    const chatCalls = await Response.query()
+      .where('source', 'chat')
+      .where('status', 'ok')
+      .where('created_at', '>=', startOfDay.toSQL()!)
+    const avgCallUsd = chatCalls.length
+      ? chatCalls.reduce((sum, r) => sum + costUsd(r.inputTokens ?? 0, r.outputTokens ?? setting.maxTokens), 0) /
+        chatCalls.length
+      : 0
+
     return {
       botEnabled: Boolean(setting.botEnabled),
       commandsToday,
+      cache: {
+        entries: stats.entries,
+        hitsToday: stats.hitsToday,
+        ttlHours: setting.cacheTtlHours,
+        savedTodayUsd: stats.hitsToday * avgCallUsd,
+      },
       botTrigger: setting.botTrigger,
       blockedToday,
       budget: {

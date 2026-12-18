@@ -6,6 +6,7 @@ interface Status {
   botTrigger: string
   blockedToday: Record<string, number>
   commandsToday: { name: string; total: number }[]
+  cache: { entries: number; hitsToday: number; ttlHours: number; savedTodayUsd: number }
   budget: { spentTodayUsd: number; dailyCapUsd: number; pricesConfigured: boolean }
   provider: string
   model: string
@@ -29,11 +30,23 @@ export default function StatusPage() {
   const [status, setStatus] = useState<Status | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  function load() {
     api<Status>('/status')
       .then(setStatus)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Erro ao carregar status.'))
-  }, [])
+  }
+
+  useEffect(load, [])
+
+  async function clearCache() {
+    if (!confirm('Apagar todas as respostas guardadas? A próxima pergunta igual chama a IA de novo.')) return
+    try {
+      await api<{ removed: number }>('/cache/clear', { method: 'POST' })
+      load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Não foi possível limpar o cache.')
+    }
+  }
 
   if (error) return <p className="error">{error}</p>
   if (!status) return <p>Carregando…</p>
@@ -67,6 +80,18 @@ export default function StatusPage() {
         <div className="card">
           <span>Bot no chat</span>
           <strong>{status.botEnabled ? 'Ligado' : 'Desligado'}</strong>
+        </div>
+        <div className="card">
+          <span>Cache de respostas</span>
+          <strong>
+            {status.cache.entries} guardadas · {status.cache.hitsToday} acertos hoje
+          </strong>
+          <small className="muted">
+            Validade: {status.cache.ttlHours} h · economia estimada: US$ {status.cache.savedTodayUsd.toFixed(4)}
+          </small>
+          <button type="button" onClick={clearCache}>
+            Limpar cache
+          </button>
         </div>
         <div className="card">
           <span>Gasto de hoje (estimado)</span>

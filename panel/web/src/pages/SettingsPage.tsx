@@ -12,6 +12,7 @@ interface Settings {
   maxTokens: number
   cooldownSeconds: number
   dailyLimit: number
+  cacheTtlHours: number
   botEnabled: boolean
   botTrigger: string
 }
@@ -89,6 +90,7 @@ export default function SettingsPage() {
           maxTokens: form.maxTokens,
           cooldownSeconds: form.cooldownSeconds,
           dailyLimit: form.dailyLimit,
+          cacheTtlHours: form.cacheTtlHours,
           botEnabled: form.botEnabled,
           botTrigger: form.botTrigger,
         }),
@@ -232,6 +234,19 @@ export default function SettingsPage() {
               value={form.dailyLimit}
               onChange={(e) => update('dailyLimit', Number(e.target.value))}
             />
+          </label>
+          <label>
+            Validade do cache (horas)
+            <input
+              type="number"
+              min={1}
+              max={168}
+              value={form.cacheTtlHours}
+              onChange={(e) => update('cacheTtlHours', Number(e.target.value))}
+            />
+            <small className="muted">
+              Pergunta igual dentro desse prazo não chama a IA de novo. Máximo de 168 h (uma semana).
+            </small>
           </label>
         </div>
 

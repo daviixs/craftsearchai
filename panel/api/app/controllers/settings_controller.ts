@@ -17,6 +17,7 @@ function serialize(setting: Setting) {
     dailyLimit: setting.dailyLimit,
     botEnabled: Boolean(setting.botEnabled),
     botTrigger: setting.botTrigger,
+    cacheTtlHours: setting.cacheTtlHours,
   }
 }
 
@@ -38,6 +39,9 @@ export default class SettingsController {
     setting.dailyLimit = data.dailyLimit
     if (data.botTrigger !== undefined) {
       setting.botTrigger = data.botTrigger
+    }
+    if (data.cacheTtlHours !== undefined) {
+      setting.cacheTtlHours = data.cacheTtlHours
     }
     if (data.botEnabled !== undefined) {
       setting.botEnabled = data.botEnabled
