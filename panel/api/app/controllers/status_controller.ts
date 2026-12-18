@@ -17,6 +17,7 @@ export default class StatusController {
 
     const blocks = await ChatEvent.query()
       .where('created_at', '>=', startOfDay.toSQL()!)
+      .whereNot('type', 'command')
       .groupBy('type')
       .select('type')
       .count('* as total')

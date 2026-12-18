@@ -10,6 +10,8 @@ export type ChatEventType =
   | 'budget'
   | 'filter'
   | 'rcon_error'
+  /** Comando fixo respondido sem IA. Não é bloqueio. */
+  | 'command'
 
 export default class ChatEvent extends BaseModel {
   static table = 'chat_events'

@@ -1,6 +1,7 @@
 import { BOT_PREFIX, findRequest, parseChat } from '#services/chat/parser'
 import { splitText } from '#services/chat/splitter'
 import type { Cooldown } from '#services/chat/limits'
+import { helpText, matchCommand, type ChatCommand } from '#services/chat/commands'
 import type { ChatEventType } from '#models/chat_event'
 import type { AskOutcome } from '#services/ask_service'
 
@@ -14,6 +15,10 @@ export interface PipelineDeps {
   send(line: string): Promise<void>
   event(type: ChatEventType, player: string | null, reason: string | null): Promise<void>
   cooldown: Cooldown
+  /** Cooldown separado para comandos fixos, mais curto que o da IA. */
+  commandCooldown: Cooldown
+  /** Executa um comando fixo no servidor e devolve o texto pronto para o chat. Lança erro se falhar. */
+  command(name: Exclude<ChatCommand, 'ajuda'>): Promise<string>
 }
 
 /**
@@ -21,6 +26,37 @@ export interface PipelineDeps {
  * Descartes e bloqueios gravam evento; nenhum deles chama a IA.
  */
 export function createPipeline(deps: PipelineDeps) {
+  async function runFixedCommand(command: ChatCommand, player: string, trigger: string): Promise<void> {
+    const wait = deps.commandCooldown.remainingMs(player)
+    if (wait > 0) {
+      await deps.event('cooldown', player, `comando, faltam ${Math.ceil(wait / 1000)} s`)
+      if (deps.commandCooldown.shouldWarn(player)) {
+        await deps.send(`${BOT_PREFIX} ${player}, aguarde ${Math.ceil(wait / 1000)}s para usar outro comando.`)
+      }
+      return
+    }
+    deps.commandCooldown.start(player)
+
+    let text: string
+    if (command === 'ajuda') {
+      text = helpText(trigger)
+    } else {
+      try {
+        text = await deps.command(command)
+      } catch {
+        // Sem fallback para a IA: comando conhecido não pode gastar orçamento.
+        await deps.event('rcon_error', player, `comando ${command}`)
+        await deps.send(`${BOT_PREFIX} Servidor não respondeu agora.`)
+        return
+      }
+    }
+
+    await deps.event('command', player, command)
+    for (const piece of splitText(text)) {
+      await deps.send(`${BOT_PREFIX} ${piece}`)
+    }
+  }
+
   return async function handle(line: string): Promise<void> {
     // 1. Linha é chat?
     const message = parseChat(line)
@@ -36,6 +72,13 @@ export function createPipeline(deps: PipelineDeps) {
     // 4. Bot desligado?
     if (!settings.botEnabled) {
       await deps.event('disabled', player, null)
+      return
+    }
+
+    // 4b. Comando fixo? Responde sem IA, sem orçamento e sem linha em responses.
+    const command = matchCommand(question)
+    if (command) {
+      await runFixedCommand(command, player, settings.botTrigger)
       return
     }
 

@@ -2,8 +2,9 @@ import env from '#start/env'
 import Setting from '#models/setting'
 import Response from '#models/response'
 import { runAsk } from '#services/ask_service'
-import { rconConfigFromEnv, sendChatLine } from '#services/rcon/commands'
+import { rconConfigFromEnv, runCommand, sendChatLine } from '#services/rcon/commands'
 import { Cooldown } from '#services/chat/limits'
+import { formatDifficulty, formatOnline, type ChatCommand } from '#services/chat/commands'
 import { createPipeline, type PipelineDeps } from '#services/chat/pipeline'
 import { FileSource, SshSource, type LineSource } from '#services/chat/source'
 import { recordEvent } from '#services/chat/events'
@@ -30,6 +31,9 @@ export function createLineSource(): LineSource | null {
 /** Segundos de cooldown lidos das configurações a cada linha. */
 export const liveCooldown = { seconds: 30 }
 
+/** Cooldown dos comandos fixos (ajuda, online, dificuldade). Fixo, não configurável. */
+export const COMMAND_COOLDOWN_SECONDS = 5
+
 /** Dependências reais do pipeline: banco, IA e RCON. */
 export function defaultDeps(cooldown: Cooldown): PipelineDeps {
   return {
@@ -51,6 +55,13 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         .where('created_at', '>=', start)
         .count('* as total')
       return Number(total[0].$extras.total)
+    },
+    commandCooldown: new Cooldown(() => COMMAND_COOLDOWN_SECONDS),
+    async command(name: Exclude<ChatCommand, 'ajuda'>) {
+      const rcon = rconConfigFromEnv()
+      if (!rcon) throw new Error('RCON não configurado.')
+      if (name === 'online') return formatOnline(await runCommand(rcon, 'list'))
+      return formatDifficulty(await runCommand(rcon, 'difficulty'))
     },
     ask: async (question, player) => runAsk({ question, source: 'chat', player }),
     async send(line) {
