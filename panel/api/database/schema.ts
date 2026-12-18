@@ -7,6 +7,23 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AnswerCacheSchema extends BaseModel {
+  static $columns = ['answer', 'createdAt', 'expiresAt', 'hits', 'id', 'key'] as const
+  $columns = AnswerCacheSchema.$columns
+  @column()
+  declare answer: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column()
+  declare hits: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare key: string
+}
+
 export class AuthAccessTokenSchema extends BaseModel {
   static $columns = ['abilities', 'createdAt', 'expiresAt', 'hash', 'id', 'lastUsedAt', 'name', 'tokenableId', 'type', 'updatedAt'] as const
   $columns = AuthAccessTokenSchema.$columns
