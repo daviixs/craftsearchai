@@ -1,0 +1,48 @@
+import { test } from '@japa/runner'
+import { formatDifficulty, formatOnline, helpText, matchCommand, normalizeQuestion } from '#services/chat/commands'
+
+test.group('chat: normalização de comandos', () => {
+  test('ignora maiúsculas, acento, pontuação e espaços extras', ({ assert }) => {
+    assert.equal(normalizeQuestion('  Quem   ESTÁ online?! '), 'quem esta online')
+    assert.equal(normalizeQuestion('Dificuldade.'), 'dificuldade')
+  })
+
+  test('reconhece comandos e aliases', ({ assert }) => {
+    assert.equal(matchCommand('ajuda'), 'ajuda')
+    assert.equal(matchCommand('Comandos?'), 'ajuda')
+    assert.equal(matchCommand('online'), 'online')
+    assert.equal(matchCommand('jogadores'), 'online')
+    assert.equal(matchCommand('Quem está online?'), 'online')
+    assert.equal(matchCommand('dificuldade'), 'dificuldade')
+  })
+
+  test('pergunta fora da tabela não é comando (vai para a IA)', ({ assert }) => {
+    assert.isNull(matchCommand('qual a dificuldade do servidor?'))
+    assert.isNull(matchCommand('online agora mesmo quem joga'))
+    assert.isNull(matchCommand('ajuda com o mundo'))
+    assert.isNull(matchCommand(''))
+  })
+})
+
+test.group('chat: formatação de comandos', () => {
+  test('online formata com nomes e sem nomes', ({ assert }) => {
+    assert.equal(
+      formatOnline('There are 2 of a max of 10 players online: davizx_, Alb_Mercy'),
+      '2 de 10 jogadores online: davizx_, Alb_Mercy.',
+    )
+    assert.equal(formatOnline('There are 0 of a max of 10 players online:'), '0 de 10 jogadores online.')
+  })
+
+  test('online lança erro se o formato mudar', ({ assert }) => {
+    assert.throws(() => formatOnline('texto inesperado'))
+  })
+
+  test('dificuldade traduz o valor do servidor', ({ assert }) => {
+    assert.equal(formatDifficulty('The difficulty is set to hard'), 'Dificuldade atual: Difícil.')
+    assert.throws(() => formatDifficulty('nada aqui'))
+  })
+
+  test('ajuda usa o gatilho configurado', ({ assert }) => {
+    assert.include(helpText('bot'), '@bot ajuda')
+  })
+})
