@@ -150,7 +150,8 @@ test.group('chat: comandos fixos', () => {
     await handle(LINE('davizx_', '@claude ajuda'))
     assert.lengthOf(asks, 0)
     assert.equal(rconCalls, 0)
-    assert.include(sent[0], '[Claude] Comandos: @claude ajuda')
+    assert.isTrue(sent.length >= 2)
+    assert.include(sent[0], '[Claude] Comandos sem IA')
     assert.deepEqual(events, ['command'])
   })
 

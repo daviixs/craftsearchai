@@ -40,9 +40,17 @@ export function matchCommand(question: string): ChatCommand | null {
   return LOOKUP.get(normalizeQuestion(question)) ?? null
 }
 
-/** Texto de ajuda com o gatilho configurado no painel. */
-export function helpText(trigger: string): string {
-  return `Comandos: @${trigger} ajuda, @${trigger} online, @${trigger} dificuldade. Ou pergunte: @${trigger} <pergunta>.`
+/**
+ * Linhas do @ajuda: o que dá para fazer e como. Cada linha cabe em uma mensagem do chat.
+ * Usa o gatilho configurado no painel.
+ */
+export function helpLines(trigger: string): string[] {
+  const t = `@${trigger}`
+  return [
+    `Comandos sem IA, sem gastar orçamento: ${t} online (quem está jogando), ${t} dificuldade, ${t} ajuda.`,
+    `Pergunte sobre o servidor com ${t} <pergunta>. Ex.: ${t} como faço o cadastro?`,
+    'Eu respondo sobre regras, cadastro, dificuldade e o mundo. Não passo IP, senhas nem dados internos.',
+  ]
 }
 
 /** Resposta de "online" a partir da saída bruta do RCON `list`. Lança erro se o formato mudar. */

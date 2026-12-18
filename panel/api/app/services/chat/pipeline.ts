@@ -1,7 +1,7 @@
 import { BOT_PREFIX, findRequest, parseChat } from '#services/chat/parser'
 import { splitText } from '#services/chat/splitter'
 import type { Cooldown } from '#services/chat/limits'
-import { helpText, matchCommand, type ChatCommand } from '#services/chat/commands'
+import { helpLines, matchCommand, type ChatCommand } from '#services/chat/commands'
 import type { ChatEventType } from '#models/chat_event'
 import type { AskOutcome } from '#services/ask_service'
 
@@ -42,18 +42,23 @@ export function createPipeline(deps: PipelineDeps) {
     }
     deps.commandCooldown.start(player)
 
-    let text: string
+    // Ajuda não usa RCON: são linhas fixas que descrevem o bot.
     if (command === 'ajuda') {
-      text = helpText(trigger)
-    } else {
-      try {
-        text = await deps.command(command)
-      } catch {
-        // Sem fallback para a IA: comando conhecido não pode gastar orçamento.
-        await deps.event('rcon_error', player, `comando ${command}`)
-        await deps.send(`${BOT_PREFIX} Servidor não respondeu agora.`)
-        return
+      await deps.event('command', player, command)
+      for (const line of helpLines(trigger)) {
+        await deps.send(`${BOT_PREFIX} ${line}`)
       }
+      return
+    }
+
+    let text: string
+    try {
+      text = await deps.command(command)
+    } catch {
+      // Sem fallback para a IA: comando conhecido não pode gastar orçamento.
+      await deps.event('rcon_error', player, `comando ${command}`)
+      await deps.send(`${BOT_PREFIX} Servidor não respondeu agora.`)
+      return
     }
 
     await deps.event('command', player, command)

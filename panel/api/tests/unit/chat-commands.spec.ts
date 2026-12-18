@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { formatDifficulty, formatOnline, helpText, matchCommand, normalizeQuestion } from '#services/chat/commands'
+import { formatDifficulty, formatOnline, helpLines, matchCommand, normalizeQuestion } from '#services/chat/commands'
 
 test.group('chat: normalização de comandos', () => {
   test('ignora maiúsculas, acento, pontuação e espaços extras', ({ assert }) => {
@@ -42,7 +42,16 @@ test.group('chat: formatação de comandos', () => {
     assert.throws(() => formatDifficulty('nada aqui'))
   })
 
-  test('ajuda usa o gatilho configurado', ({ assert }) => {
-    assert.include(helpText('bot'), '@bot ajuda')
+  test('ajuda usa o gatilho configurado e explica o que o bot faz', ({ assert }) => {
+    const lines = helpLines('bot')
+    assert.isTrue(lines.some((l) => l.includes('@bot ajuda')))
+    assert.isTrue(lines.some((l) => l.includes('@bot <pergunta>')))
+    assert.isTrue(lines.some((l) => l.includes('regras')))
+  })
+
+  test('cada linha da ajuda cabe em uma mensagem do chat', ({ assert }) => {
+    for (const line of helpLines('claude')) {
+      assert.isBelow(line.length, 180)
+    }
   })
 })
