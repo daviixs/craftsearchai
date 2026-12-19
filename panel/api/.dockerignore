@@ -1,0 +1,9 @@
+node_modules
+build
+tmp
+.env
+.env.*
+.admin-credentials
+knowledge-local
+dev-api.log
+.adonisjs
