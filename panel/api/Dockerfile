@@ -5,7 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 COPY package.json ./
 RUN npm install
 COPY . .
-RUN node ace build
+# Testes não entram na imagem: o bin/test.ts e tests/ dependem de código gerado que não existe no build.
+RUN rm -rf tests bin/test.ts && node ace build
 
 FROM node:24-bookworm-slim
 WORKDIR /app
