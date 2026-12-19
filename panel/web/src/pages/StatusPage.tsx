@@ -6,6 +6,8 @@ interface Status {
   botTrigger: string
   blockedToday: Record<string, number>
   commandsToday: { name: string; total: number }[]
+  actionsToday: { applied: number; denied: number; expired: number }
+  difficultyByChat: boolean
   cache: { entries: number; hitsToday: number; ttlHours: number; savedTodayUsd: number }
   budget: { spentTodayUsd: number; dailyCapUsd: number; pricesConfigured: boolean }
   provider: string
@@ -114,6 +116,27 @@ export default function StatusPage() {
               <td>{c.total} hoje</td>
             </tr>
           ))}
+        </tbody>
+      </table>
+
+      <h3>Troca de dificuldade pelo chat</h3>
+      <p className="muted">
+        {status.difficultyByChat ? 'Ligada no painel.' : 'Desligada no painel: todo pedido é recusado.'}
+      </p>
+      <table>
+        <tbody>
+          <tr>
+            <td>Aplicadas hoje</td>
+            <td>{status.actionsToday.applied}</td>
+          </tr>
+          <tr>
+            <td>Recusadas hoje</td>
+            <td>{status.actionsToday.denied}</td>
+          </tr>
+          <tr>
+            <td>Confirmação expirada</td>
+            <td>{status.actionsToday.expired}</td>
+          </tr>
         </tbody>
       </table>
 

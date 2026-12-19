@@ -49,6 +49,14 @@ export default class Setting extends BaseModel {
   @column({ columnName: 'cache_ttl_hours' })
   declare cacheTtlHours: number
 
+  /** Liga a troca de dificuldade pelo chat. Desligado por padrão. */
+  @column({ columnName: 'difficulty_by_chat' })
+  declare difficultyByChat: boolean
+
+  /** Nicks autorizados a trocar a dificuldade, separados por vírgula. */
+  @column({ columnName: 'difficulty_players' })
+  declare difficultyPlayers: string
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 
@@ -70,6 +78,8 @@ export default class Setting extends BaseModel {
       botEnabled: true,
       botTrigger: DEFAULT_BOT_TRIGGER,
       cacheTtlHours: DEFAULT_CACHE_TTL_HOURS,
+      difficultyByChat: false,
+      difficultyPlayers: '',
     })
   }
 

@@ -18,6 +18,8 @@ function serialize(setting: Setting) {
     botEnabled: Boolean(setting.botEnabled),
     botTrigger: setting.botTrigger,
     cacheTtlHours: setting.cacheTtlHours,
+    difficultyByChat: Boolean(setting.difficultyByChat),
+    difficultyPlayers: setting.difficultyPlayers,
   }
 }
 
@@ -45,6 +47,13 @@ export default class SettingsController {
     }
     if (data.botEnabled !== undefined) {
       setting.botEnabled = data.botEnabled
+    }
+    if (data.difficultyByChat !== undefined) {
+      setting.difficultyByChat = data.difficultyByChat
+    }
+    if (data.difficultyPlayers !== undefined) {
+      // O bodyparser converte string vazia em null: null significa lista vazia.
+      setting.difficultyPlayers = data.difficultyPlayers ?? ''
     }
 
     // A chave só é trocada se o campo vier preenchido.

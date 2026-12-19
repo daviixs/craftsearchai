@@ -1,4 +1,5 @@
 import { parseDifficulty, parseList } from '#services/tools/tools'
+import { DIFFICULTY_VALUES, type DifficultyLabel } from '#services/chat/actions'
 
 /**
  * Comandos fixos: respondem sem IA, sem orçamento e sem linha em responses.
@@ -47,8 +48,9 @@ export function matchCommand(question: string): ChatCommand | null {
 export function helpLines(trigger: string): string[] {
   const t = `@${trigger}`
   return [
-    `Comandos sem IA, sem gastar orçamento: ${t} online (quem está jogando), ${t} dificuldade, ${t} ajuda.`,
+    `Comandos sem IA, sem gastar orçamento: ${t} online (ou jogadores), ${t} dificuldade, ${t} ajuda (ou comandos).`,
     `Pergunte sobre o servidor com ${t} <pergunta>. Ex.: ${t} como faço o cadastro?`,
+    `Trocar a dificuldade (só jogadores autorizados): ${t} dificuldade facil|normal|dificil|pacifico, depois ${t} confirmar em 30 s.`,
     'Sou uma IA e converso sobre regras, cadastro, dificuldade e o mundo. Não passo IP, senhas nem dados internos.',
   ]
 }
@@ -66,4 +68,24 @@ export function formatDifficulty(raw: string): string {
   const label = parseDifficulty(raw)
   if (!label) throw new Error('Resposta inesperada do comando difficulty.')
   return `Dificuldade atual: ${label}.`
+}
+
+/** Pedido de ação no chat: troca de dificuldade ou confirmação. Tudo fixo, sem IA. */
+export type ActionRequest =
+  | { kind: 'set'; label: DifficultyLabel }
+  | { kind: 'set-invalid' }
+  | { kind: 'confirm' }
+
+/**
+ * Reconhece "dificuldade <nivel>" e "confirmar". "dificuldade" sozinho é consulta (ver matchCommand).
+ * Qualquer outra palavra depois de "dificuldade" vira erro de uso, sem chamar a IA.
+ */
+export function parseAction(question: string): ActionRequest | null {
+  const q = normalizeQuestion(question)
+  if (q === 'confirmar') return { kind: 'confirm' }
+  const m = q.match(/^dificuldade (\S+)$/)
+  if (!m) return null
+  return Object.prototype.hasOwnProperty.call(DIFFICULTY_VALUES, m[1])
+    ? { kind: 'set', label: m[1] as DifficultyLabel }
+    : { kind: 'set-invalid' }
 }

@@ -19,6 +19,16 @@ export const updateSettingValidator = vine.create({
     .optional(),
   /** Validade do cache em horas. De 1 hora a 1 semana. */
   cacheTtlHours: vine.number().min(1).max(168).optional(),
+  /** Troca de dificuldade pelo chat. Desligada por padrão. */
+  difficultyByChat: vine.boolean().optional(),
+  /** Nicks autorizados, separados por vírgula, sem espaço. Vazio (ou null, pelo bodyparser) = ninguém. Até 20 nomes de 3 a 16 caracteres. */
+  difficultyPlayers: vine
+    .string()
+    .trim()
+    .maxLength(400)
+    .regex(/^(?:[A-Za-z0-9_]{3,16}(?:,[A-Za-z0-9_]{3,16}){0,19})?$/)
+    .nullable()
+    .optional(),
 })
 
 export const sandboxValidator = vine.create({

@@ -15,6 +15,8 @@ interface Settings {
   cacheTtlHours: number
   botEnabled: boolean
   botTrigger: string
+  difficultyByChat: boolean
+  difficultyPlayers: string
 }
 
 interface FreeModel {
@@ -93,6 +95,13 @@ export default function SettingsPage() {
           cacheTtlHours: form.cacheTtlHours,
           botEnabled: form.botEnabled,
           botTrigger: form.botTrigger,
+          difficultyByChat: form.difficultyByChat,
+          // Nicks sem espaço, separados por vírgula. Vazio = ninguém.
+          difficultyPlayers: form.difficultyPlayers
+            .split(',')
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .join(','),
         }),
       })
       setForm(saved)
@@ -190,6 +199,32 @@ export default function SettingsPage() {
           </div>
           <small className="muted">
             Os jogadores escrevem @{form.botTrigger || 'claude'} seguido da pergunta. Use só letras, números e _ (2 a 16 caracteres).
+          </small>
+        </label>
+
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={form.difficultyByChat}
+            onChange={(e) => update('difficultyByChat', e.target.checked)}
+          />
+          Permitir trocar a dificuldade pelo chat
+        </label>
+        <small className="muted">
+          Ação que muda o servidor ao vivo. O jogador digita @{form.botTrigger || 'claude'} dificuldade facil|normal|dificil|pacifico
+          e depois @{form.botTrigger || 'claude'} confirmar em 30 s. Desligado, o bot recusa todos os pedidos.
+        </small>
+
+        <label>
+          Jogadores autorizados
+          <input
+            type="text"
+            value={form.difficultyPlayers}
+            placeholder="nick1,nick2"
+            onChange={(e) => update('difficultyPlayers', e.target.value)}
+          />
+          <small className="muted">
+            Nicks exatos do Minecraft, separados por vírgula (3 a 16 letras, números ou _). Vazio = ninguém pode usar.
           </small>
         </label>
 

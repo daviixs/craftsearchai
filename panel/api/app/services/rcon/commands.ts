@@ -32,6 +32,15 @@ export function runCommand(config: RconConfig, name: CommandName): Promise<strin
   return rconExec({ ...config, command: COMMANDS[name] })
 }
 
+/** Valores aceitos pelo comando `difficulty`. Fechado: nenhum outro texto chega ao servidor. */
+export type Difficulty = 'peaceful' | 'easy' | 'normal' | 'hard'
+
+/** Altera a dificuldade do servidor. Lança erro se a resposta não confirmar a troca. */
+export async function setDifficulty(config: RconConfig, value: Difficulty): Promise<void> {
+  const reply = await rconExec({ ...config, command: `difficulty ${value}` })
+  if (!/difficult/i.test(reply)) throw new Error('Resposta inesperada do comando difficulty.')
+}
+
 /** Envia uma linha de chat a todos. O texto é validado por buildTellraw. */
 export function sendChatLine(config: RconConfig, line: string): Promise<string> {
   return rconExec({ ...config, command: buildTellraw(line) })

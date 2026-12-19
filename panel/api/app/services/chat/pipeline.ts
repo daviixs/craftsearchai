@@ -1,14 +1,28 @@
 import { BOT_PREFIX, findRequest, parseChat } from '#services/chat/parser'
 import { splitText } from '#services/chat/splitter'
 import type { Cooldown } from '#services/chat/limits'
-import { helpLines, matchCommand, type ChatCommand } from '#services/chat/commands'
+import { helpLines, matchCommand, parseAction, type ChatCommand } from '#services/chat/commands'
+import { DifficultyActions, isAllowed, type ActionOutcome } from '#services/chat/actions'
 import type { ChatEventType } from '#models/chat_event'
 import type { AskOutcome } from '#services/ask_service'
+import type { Difficulty } from '#services/rcon/commands'
 
 export const MAX_QUESTION_CHARS = 300
 
 export interface PipelineDeps {
-  settings(): Promise<{ botEnabled: boolean; botTrigger: string; cooldownSeconds: number; dailyLimit: number }>
+  settings(): Promise<{
+    botEnabled: boolean
+    botTrigger: string
+    cooldownSeconds: number
+    dailyLimit: number
+    difficultyByChat: boolean
+    /** Nicks em minúsculas. */
+    difficultyPlayers: string[]
+  }>
+  /** Altera a dificuldade no servidor. Só é chamada depois de pedido e confirmação. */
+  setDifficulty(value: Difficulty): Promise<void>
+  /** Relógio em milissegundos. Injetável para testar a expiração. */
+  now?: () => number
   countChatToday(): Promise<number>
   ask(question: string, player: string): Promise<AskOutcome>
   /** Envia uma linha ao chat de todos. */
@@ -31,6 +45,34 @@ export interface PipelineDeps {
  * Descartes e bloqueios gravam evento; nenhum deles chama a IA.
  */
 export function createPipeline(deps: PipelineDeps) {
+  // Estado da troca pendente vive aqui: um pipeline por loop de leitura do log.
+  const difficulty = new DifficultyActions((value) => deps.setDifficulty(value), deps.now)
+
+  async function runAction(
+    action: NonNullable<ReturnType<typeof parseAction>>,
+    player: string,
+    settings: { botTrigger: string; difficultyByChat: boolean; difficultyPlayers: string[] },
+  ): Promise<void> {
+    const access = {
+      enabled: settings.difficultyByChat,
+      allowed: isAllowed(settings.difficultyPlayers, player),
+    }
+    let outcome: ActionOutcome
+    if (action.kind === 'confirm') {
+      outcome = await difficulty.confirm(player, access)
+    } else if (action.kind === 'set') {
+      outcome = difficulty.request(player, action.label, access, settings.botTrigger)
+    } else {
+      outcome = {
+        reply: `${player}, use @${settings.botTrigger} dificuldade facil, normal, dificil ou pacifico.`,
+        event: null,
+        reason: null,
+      }
+    }
+    if (outcome.reply) await deps.send(`${BOT_PREFIX} ${outcome.reply}`)
+    if (outcome.event) await deps.event(outcome.event, player, outcome.reason)
+  }
+
   async function runFixedCommand(command: ChatCommand, player: string, trigger: string): Promise<void> {
     const wait = deps.commandCooldown.remainingMs(player)
     if (wait > 0) {
@@ -82,6 +124,13 @@ export function createPipeline(deps: PipelineDeps) {
     // 4. Bot desligado?
     if (!settings.botEnabled) {
       await deps.event('disabled', player, null)
+      return
+    }
+
+    // 4a. Ação fixa (dificuldade, confirmar)? Responde sem IA e sem orçamento.
+    const action = parseAction(question)
+    if (action) {
+      await runAction(action, player, settings)
       return
     }
 

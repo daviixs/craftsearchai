@@ -12,6 +12,12 @@ export type ChatEventType =
   | 'rcon_error'
   /** Comando fixo respondido sem IA. Não é bloqueio. */
   | 'command'
+  /** Ação aplicada no servidor (troca de dificuldade confirmada). Não é bloqueio. */
+  | 'action'
+  /** Pedido de ação recusado: desativado no painel ou jogador fora da lista. */
+  | 'action_denied'
+  /** Pedido de ação que passou do prazo de confirmação. */
+  | 'action_expired'
 
 export default class ChatEvent extends BaseModel {
   static table = 'chat_events'

@@ -20,13 +20,27 @@ export default class StatusController {
 
     const blocks = await ChatEvent.query()
       .where('created_at', '>=', startOfDay.toSQL()!)
-      .whereNot('type', 'command')
+      .whereNotIn('type', ['command', 'action'])
       .groupBy('type')
       .select('type')
       .count('* as total')
     const blockedToday: Record<string, number> = {}
     for (const row of blocks) {
       blockedToday[row.type] = Number(row.$extras.total)
+    }
+
+    // Ações de dificuldade: aplicadas, recusadas e expiradas (não são bloqueios de IA).
+    const actionRows = await ChatEvent.query()
+      .where('created_at', '>=', startOfDay.toSQL()!)
+      .whereIn('type', ['action', 'action_denied', 'action_expired'])
+      .groupBy('type')
+      .select('type')
+      .count('* as total')
+    const actionCount = (type: string) => Number(actionRows.find((r) => r.type === type)?.$extras.total ?? 0)
+    const actionsToday = {
+      applied: actionCount('action'),
+      denied: actionCount('action_denied'),
+      expired: actionCount('action_expired'),
     }
 
     // Uso dos comandos fixos: o motivo do evento guarda o nome do comando.
@@ -55,6 +69,8 @@ export default class StatusController {
     return {
       botEnabled: Boolean(setting.botEnabled),
       commandsToday,
+      actionsToday,
+      difficultyByChat: Boolean(setting.difficultyByChat),
       cache: {
         entries: stats.entries,
         hitsToday: stats.hitsToday,

@@ -6,15 +6,15 @@ import type { AskOutcome } from '#services/ask_service'
 const LINE = (player: string, text: string) => `[18:00:00 INFO]: [Not Secure] <${player}> ${text}`
 
 function fakeDeps(
-  overrides: Partial<PipelineDeps> & { now?: { t: number }; askOutcome?: Partial<AskOutcome> } = {},
+  overrides: Partial<PipelineDeps> & { clock?: { t: number }; askOutcome?: Partial<AskOutcome> } = {},
 ) {
   const sent: string[] = []
   const events: string[] = []
   const asks: string[] = []
   const saved: { key: string; answer: string }[] = []
-  const clock = overrides.now ?? { t: 0 }
+  const clock = overrides.clock ?? { t: 0 }
   const deps: PipelineDeps = {
-    settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200 }),
+    settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [] }),
     countChatToday: async () => 0,
     ask: async (question) => {
       asks.push(question)
@@ -33,6 +33,8 @@ function fakeDeps(
     event: async (type) => {
       events.push(type)
     },
+    now: () => clock.t,
+    setDifficulty: async () => {},
     cooldown: new Cooldown(() => 30, () => clock.t),
     commandCooldown: new Cooldown(() => 5, () => clock.t),
     command: async () => 'Dificuldade atual: Difícil.',
@@ -58,7 +60,7 @@ test.group('chat: pipeline', () => {
 
   test('bot desligado descarta sem chamar a IA', async ({ assert }) => {
     const { handle, asks, events } = fakeDeps({
-      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200 }),
+      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [] }),
     })
     await handle(LINE('davizx_', '@claude oi'))
     assert.lengthOf(asks, 0)
@@ -85,7 +87,7 @@ test.group('chat: pipeline', () => {
 
   test('depois da janela, o jogador pode perguntar de novo', async ({ assert }) => {
     const clock = { t: 0 }
-    const { handle, asks } = fakeDeps({ now: clock })
+    const { handle, asks } = fakeDeps({ clock })
     await handle(LINE('davizx_', '@claude um'))
     clock.t = 31_000
     await handle(LINE('davizx_', '@claude dois'))
@@ -94,7 +96,7 @@ test.group('chat: pipeline', () => {
 
   test('limite diário atingido avisa e não chama a IA', async ({ assert }) => {
     const { handle, asks, sent, events } = fakeDeps({
-      settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 0, dailyLimit: 5 }),
+      settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 0, dailyLimit: 5, difficultyByChat: false, difficultyPlayers: [] }),
       countChatToday: async () => 5,
     })
     await handle(LINE('davizx_', '@claude oi'))
@@ -201,7 +203,7 @@ test.group('chat: comandos fixos', () => {
 
   test('bot desligado silencia comandos também', async ({ assert }) => {
     const { handle, sent, events } = fakeDeps({
-      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200 }),
+      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [] }),
     })
     await handle(LINE('davizx_', '@claude online'))
     assert.deepEqual(events, ['disabled'])
@@ -274,5 +276,83 @@ test.group('chat: cache de respostas', () => {
     await handle(LINE('davizx_', '@claude pergunta'))
     assert.equal(countCalls, 1)
     assert.deepEqual(sent, ['[Claude] do cache'])
+  })
+})
+
+test.group('chat: pipeline de dificuldade', () => {
+  const SETTINGS_ON = {
+    botEnabled: true,
+    botTrigger: 'claude',
+    cooldownSeconds: 30,
+    dailyLimit: 200,
+    difficultyByChat: true,
+    difficultyPlayers: ['davizx_'],
+  }
+
+  test('pedido e confirmação do autorizado aplicam a dificuldade sem chamar a IA', async ({ assert }) => {
+    const applied: string[] = []
+    const { handle, asks, sent, events } = fakeDeps({
+      settings: async () => SETTINGS_ON,
+      setDifficulty: async (value) => {
+        applied.push(value)
+      },
+    })
+    await handle(LINE('davizx_', '@claude dificuldade dificil'))
+    await handle(LINE('davizx_', '@claude confirmar'))
+    assert.deepEqual(applied, ['hard'])
+    assert.lengthOf(asks, 0)
+    assert.deepEqual(events, ['action'])
+    assert.include(sent[1], 'Dificuldade alterada para difícil')
+  })
+
+  test('jogador fora da lista não consegue pedir e não gasta IA', async ({ assert }) => {
+    const applied: string[] = []
+    const { handle, asks, events, sent } = fakeDeps({
+      settings: async () => SETTINGS_ON,
+      setDifficulty: async (value) => {
+        applied.push(value)
+      },
+    })
+    await handle(LINE('intruso', '@claude dificuldade facil'))
+    await handle(LINE('intruso', '@claude confirmar'))
+    assert.lengthOf(applied, 0)
+    assert.lengthOf(asks, 0)
+    // Pedido recusado registra evento; confirmar sem pedido pendente não registra nada.
+    assert.deepEqual(events, ['action_denied'])
+    assert.include(sent[0], 'não pode alterar a dificuldade')
+  })
+
+  test('interruptor desligado responde sem aplicar', async ({ assert }) => {
+    const applied: string[] = []
+    const { handle, events, sent } = fakeDeps({
+      settings: async () => ({ ...SETTINGS_ON, difficultyByChat: false }),
+      setDifficulty: async (value) => {
+        applied.push(value)
+      },
+    })
+    await handle(LINE('davizx_', '@claude dificuldade facil'))
+    assert.lengthOf(applied, 0)
+    assert.deepEqual(events, ['action_denied'])
+    assert.include(sent[0], 'desativada no painel')
+  })
+
+  test('nível inválido mostra o uso correto e não chama a IA', async ({ assert }) => {
+    const { handle, asks, sent } = fakeDeps({ settings: async () => SETTINGS_ON })
+    await handle(LINE('davizx_', '@claude dificuldade hardcore'))
+    assert.lengthOf(asks, 0)
+    assert.include(sent[0], 'dificuldade facil, normal, dificil ou pacifico')
+  })
+
+  test('bot desligado vence a ação', async ({ assert }) => {
+    const applied: string[] = []
+    const { handle, events } = fakeDeps({
+      settings: async () => ({ ...SETTINGS_ON, botEnabled: false }),
+      setDifficulty: async (value) => {
+        applied.push(value)
+      },
+    })
+    await handle(LINE('davizx_', '@claude dificuldade facil'))
+    assert.lengthOf(applied, 0)
+    assert.deepEqual(events, ['disabled'])
   })
 })

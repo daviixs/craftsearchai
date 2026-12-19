@@ -2,7 +2,8 @@ import env from '#start/env'
 import Setting from '#models/setting'
 import Response from '#models/response'
 import { runAsk } from '#services/ask_service'
-import { rconConfigFromEnv, runCommand, sendChatLine } from '#services/rcon/commands'
+import { rconConfigFromEnv, runCommand, sendChatLine, setDifficulty } from '#services/rcon/commands'
+import { parsePlayerList } from '#services/chat/actions'
 import { Cooldown } from '#services/chat/limits'
 import { formatDifficulty, formatOnline, type ChatCommand } from '#services/chat/commands'
 import {
@@ -54,7 +55,14 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         botTrigger: s.botTrigger,
         cooldownSeconds: s.cooldownSeconds,
         dailyLimit: s.dailyLimit,
+        difficultyByChat: Boolean(s.difficultyByChat),
+        difficultyPlayers: parsePlayerList(s.difficultyPlayers),
       }
+    },
+    async setDifficulty(value) {
+      const rcon = rconConfigFromEnv()
+      if (!rcon) throw new Error('RCON não configurado.')
+      await setDifficulty(rcon, value)
     },
     async countChatToday() {
       const start = DateTime.now().startOf('day').toSQL()!
