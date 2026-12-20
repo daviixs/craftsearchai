@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api'
 
-type Provider = 'openrouter' | 'anthropic' | 'custom'
+type Provider = 'openrouter' | 'anthropic' | 'deepseek' | 'custom'
 
 interface Settings {
   provider: Provider
@@ -36,6 +36,7 @@ interface TestResult {
 const DEFAULT_MODEL: Record<Provider, string> = {
   openrouter: 'openrouter/free',
   anthropic: 'claude-haiku-5-5',
+  deepseek: 'deepseek-chat',
   custom: '',
 }
 
@@ -142,6 +143,7 @@ export default function SettingsPage() {
           >
             <option value="openrouter">OpenRouter</option>
             <option value="anthropic">Anthropic (direto)</option>
+            <option value="deepseek">DeepSeek (direto)</option>
             <option value="custom">Endpoint personalizado (OpenAI-compatível)</option>
           </select>
         </label>
@@ -176,7 +178,12 @@ export default function SettingsPage() {
             <input value={form.model} onChange={(e) => update('model', e.target.value)} required />
           )}
           {form.provider === 'openrouter' && (
-            <small className="muted">Só modelos gratuitos com suporte a ferramentas.</small>
+            <small className="muted">
+              Só modelos gratuitos com suporte a ferramentas. Se o escolhido falhar, o bot tenta os modelos de reserva.
+            </small>
+          )}
+          {form.provider === 'deepseek' && (
+            <small className="muted">Use deepseek-chat (padrão) ou deepseek-reasoner. A chave do DeepSeek vai no campo "Chave da API".</small>
           )}
         </label>
 

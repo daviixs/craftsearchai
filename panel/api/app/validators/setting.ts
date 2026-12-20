@@ -1,7 +1,7 @@
 import vine from '@vinejs/vine'
 
 export const updateSettingValidator = vine.create({
-  provider: vine.enum(['openrouter', 'anthropic', 'custom'] as const),
+  provider: vine.enum(['openrouter', 'anthropic', 'deepseek', 'custom'] as const),
   baseUrl: vine.string().trim().url().maxLength(255).nullable().optional(),
   model: vine.string().trim().minLength(2).maxLength(128),
   /** Opcional: se vier vazio ou não vier, a chave atual é mantida. */

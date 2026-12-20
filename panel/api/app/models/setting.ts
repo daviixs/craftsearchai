@@ -15,7 +15,7 @@ export default class Setting extends BaseModel {
   declare id: number
 
   @column()
-  declare provider: 'openrouter' | 'anthropic' | 'custom'
+  declare provider: 'openrouter' | 'anthropic' | 'deepseek' | 'custom'
 
   @column({ columnName: 'base_url' })
   declare baseUrl: string | null

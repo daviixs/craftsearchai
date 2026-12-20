@@ -2,6 +2,7 @@ import Setting from '#models/setting'
 import Response from '#models/response'
 import { createProvider } from '#services/ai/provider'
 import { AiProviderError } from '#services/ai/types'
+import { modelChain, tryModels } from '#services/ai/fallback'
 import { knowledge } from '#services/knowledge/store'
 import { buildSearchMessage, buildSystemPrompt, buildUserMessage } from '#services/knowledge/prompt'
 import env from '#start/env'
@@ -93,15 +94,20 @@ export async function runAsk(input: AskInput): Promise<AskOutcome> {
   let usedTools = false
   let wasFiltered = false
   try {
-    const provider = createProvider(setting)
-    let result: { text: string; inputTokens: number | null; outputTokens: number | null }
-    if (tools.length > 0) {
-      const looped = await answerWithTools(provider, request, tools)
-      usedTools = looped.usedTools
-      result = looped
-    } else {
-      result = await provider.complete(request)
-    }
+    // Tenta o modelo escolhido e, no openrouter, os modelos de reserva em erro do provedor.
+    const used = await tryModels(modelChain(setting.provider, setting.model), async (model) => {
+      const provider = createProvider(setting, model)
+      if (tools.length > 0) {
+        const looped = await answerWithTools(provider, request, tools)
+        return { model, ...looped }
+      }
+      const out = await provider.complete(request)
+      if (!out.text) throw new AiProviderError('Resposta vazia do provedor.')
+      return { model, text: out.text, inputTokens: out.inputTokens, outputTokens: out.outputTokens, usedTools: false }
+    })
+    usedTools = used.usedTools
+    const result = used
+    row.model = used.model
 
     const filtered = filterOutput(result.text, secrets)
     if (filtered.blockedBy) {
