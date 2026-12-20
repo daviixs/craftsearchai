@@ -3,7 +3,8 @@ import Response from '#models/response'
 import { createProvider } from '#services/ai/provider'
 import { AiProviderError } from '#services/ai/types'
 import { knowledge } from '#services/knowledge/store'
-import { buildSystemPrompt, buildUserMessage } from '#services/knowledge/prompt'
+import { buildSearchMessage, buildSystemPrompt, buildUserMessage } from '#services/knowledge/prompt'
+import env from '#start/env'
 import { rconConfigFromEnv } from '#services/rcon/commands'
 import { activeTools } from '#services/tools/registry'
 import { answerWithTools } from '#services/tools/loop'
@@ -19,6 +20,11 @@ interface AskInput {
   player?: string | null
   /** Se informado, substitui o prompt salvo só nesta chamada. */
   systemPrompt?: string | null
+  /**
+   * Comando pesquisa: resultados já buscados na internet. Com isto, a chamada não usa
+   * a base de conhecimento nem as ferramentas do RCON.
+   */
+  searchContext?: { block: string; sources: string[] } | null
 }
 
 export interface AskOutcome {
@@ -43,9 +49,10 @@ export async function ask(input: AskInput): Promise<Response> {
 export async function runAsk(input: AskInput): Promise<AskOutcome> {
   const setting = await Setting.current()
 
-  await knowledge.ensureLoaded()
-  const retrieved = knowledge.retrieve(input.question)
-  const tools = activeTools(rconConfigFromEnv())
+  const searching = Boolean(input.searchContext)
+  if (!searching) await knowledge.ensureLoaded()
+  const retrieved = searching ? { chunks: [], text: '' } : knowledge.retrieve(input.question)
+  const tools = searching ? [] : activeTools(rconConfigFromEnv())
   const rcon = rconConfigFromEnv()
 
   const row = new Response()
@@ -54,14 +61,19 @@ export async function runAsk(input: AskInput): Promise<AskOutcome> {
   row.question = input.question
   row.provider = setting.provider
   row.model = setting.model
-  row.context = retrieved.chunks.length
-    ? retrieved.chunks.map((c) => (c.heading ? `${c.title} · ${c.heading}` : c.title)).join('; ')
-    : null
+  row.context = searching
+    ? `internet: ${input.searchContext!.sources.join(', ')}`
+    : retrieved.chunks.length
+      ? retrieved.chunks.map((c) => (c.heading ? `${c.title} · ${c.heading}` : c.title)).join('; ')
+      : null
 
   const system = buildSystemPrompt(input.systemPrompt || setting.systemPrompt, {
     toolsEnabled: tools.length > 0,
+    search: searching,
   })
-  const user = buildUserMessage(input.question, retrieved.text)
+  const user = searching
+    ? buildSearchMessage(input.question, input.searchContext!.block)
+    : buildUserMessage(input.question, retrieved.text)
   const request = { system, user, maxTokens: setting.maxTokens }
 
   // Orçamento: antes de qualquer chamada ao provedor.
@@ -75,7 +87,8 @@ export async function runAsk(input: AskInput): Promise<AskOutcome> {
     return { response: row, blockedBy: 'budget', usedTools: false, filtered: false }
   }
 
-  const secrets = [setting.apiKey, rcon?.password].filter((s): s is string => Boolean(s))
+  const searchKey = env.get('TAVILY_API_KEY')?.release()
+  const secrets = [setting.apiKey, rcon?.password, searchKey].filter((s): s is string => Boolean(s))
 
   let usedTools = false
   let wasFiltered = false

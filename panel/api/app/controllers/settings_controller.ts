@@ -20,6 +20,8 @@ function serialize(setting: Setting) {
     cacheTtlHours: setting.cacheTtlHours,
     difficultyByChat: Boolean(setting.difficultyByChat),
     difficultyPlayers: setting.difficultyPlayers,
+    searchEnabled: Boolean(setting.searchEnabled),
+    searchDailyLimit: setting.searchDailyLimit,
   }
 }
 
@@ -54,6 +56,12 @@ export default class SettingsController {
     if (data.difficultyPlayers !== undefined) {
       // O bodyparser converte string vazia em null: null significa lista vazia.
       setting.difficultyPlayers = data.difficultyPlayers ?? ''
+    }
+    if (data.searchEnabled !== undefined) {
+      setting.searchEnabled = data.searchEnabled
+    }
+    if (data.searchDailyLimit !== undefined) {
+      setting.searchDailyLimit = data.searchDailyLimit
     }
 
     // A chave só é trocada se o campo vier preenchido.

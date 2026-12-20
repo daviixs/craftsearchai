@@ -49,7 +49,7 @@ export function helpLines(trigger: string): string[] {
   const t = `@${trigger}`
   return [
     `Comandos sem IA, sem gastar orçamento: ${t} online (ou jogadores), ${t} dificuldade, ${t} ajuda (ou comandos).`,
-    `Pergunte sobre o servidor com ${t} <pergunta>. Ex.: ${t} como faço o cadastro?`,
+    `Pergunte sobre o servidor com ${t} <pergunta>. Pesquise na internet com ${t} pesquisa <termo>.`,
     `Trocar a dificuldade (só jogadores autorizados): ${t} dificuldade facil|normal|dificil|pacifico, depois ${t} confirmar em 30 s.`,
     'Sou uma IA e converso sobre regras, cadastro, dificuldade e o mundo. Não passo IP, senhas nem dados internos.',
   ]
@@ -68,6 +68,21 @@ export function formatDifficulty(raw: string): string {
   const label = parseDifficulty(raw)
   if (!label) throw new Error('Resposta inesperada do comando difficulty.')
   return `Dificuldade atual: ${label}.`
+}
+
+/**
+ * Pedido de pesquisa: "pesquisa <termo>". Aceita termo com 3 a 150 caracteres.
+ * Devolve 'usage' se o termo estiver fora desse limite, e null se não for pesquisa.
+ */
+export const SEARCH_MIN_CHARS = 3
+export const SEARCH_MAX_CHARS = 150
+
+export function parseSearch(question: string): { query: string } | 'usage' | null {
+  const trimmed = question.trim()
+  if (normalizeQuestion(trimmed) !== 'pesquisa' && !normalizeQuestion(trimmed).startsWith('pesquisa ')) return null
+  const query = trimmed.replace(/^\S+\s*/, '').trim()
+  if (query.length < SEARCH_MIN_CHARS || query.length > SEARCH_MAX_CHARS) return 'usage'
+  return { query }
 }
 
 /** Pedido de ação no chat: troca de dificuldade ou confirmação. Tudo fixo, sem IA. */

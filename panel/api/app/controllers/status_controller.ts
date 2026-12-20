@@ -20,7 +20,7 @@ export default class StatusController {
 
     const blocks = await ChatEvent.query()
       .where('created_at', '>=', startOfDay.toSQL()!)
-      .whereNotIn('type', ['command', 'action'])
+      .whereNotIn('type', ['command', 'action', 'search'])
       .groupBy('type')
       .select('type')
       .count('* as total')
@@ -41,6 +41,20 @@ export default class StatusController {
       applied: actionCount('action'),
       denied: actionCount('action_denied'),
       expired: actionCount('action_expired'),
+    }
+
+    // Pesquisas na internet feitas hoje, e quantas falharam.
+    const searchRows = await ChatEvent.query()
+      .where('created_at', '>=', startOfDay.toSQL()!)
+      .whereIn('type', ['search', 'search_error'])
+      .groupBy('type')
+      .select('type')
+      .count('* as total')
+    const searchCount = (type: string) => Number(searchRows.find((r) => r.type === type)?.$extras.total ?? 0)
+    const searchToday = {
+      total: searchCount('search'),
+      errors: searchCount('search_error'),
+      dailyLimit: setting.searchDailyLimit,
     }
 
     // Uso dos comandos fixos: o motivo do evento guarda o nome do comando.
@@ -71,6 +85,8 @@ export default class StatusController {
       commandsToday,
       actionsToday,
       difficultyByChat: Boolean(setting.difficultyByChat),
+      searchEnabled: Boolean(setting.searchEnabled),
+      searchToday,
       cache: {
         entries: stats.entries,
         hitsToday: stats.hitsToday,

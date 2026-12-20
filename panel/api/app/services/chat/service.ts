@@ -14,6 +14,8 @@ import {
   recordCacheHit,
 } from '#services/cache/answer_cache'
 import { activeTools } from '#services/tools/registry'
+import { searchWeb, SearchError } from '#services/search/tavily'
+import ChatEvent from '#models/chat_event'
 import { createPipeline, type PipelineDeps } from '#services/chat/pipeline'
 import { FileSource, SshSource, type LineSource } from '#services/chat/source'
 import { recordEvent } from '#services/chat/events'
@@ -57,6 +59,8 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         dailyLimit: s.dailyLimit,
         difficultyByChat: Boolean(s.difficultyByChat),
         difficultyPlayers: parsePlayerList(s.difficultyPlayers),
+        searchEnabled: Boolean(s.searchEnabled),
+        searchDailyLimit: s.searchDailyLimit,
       }
     },
     async setDifficulty(value) {
@@ -71,6 +75,19 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         .where('created_at', '>=', start)
         .count('* as total')
       return Number(total[0].$extras.total)
+    },
+    async countSearchesToday() {
+      const start = DateTime.now().startOf('day').toSQL()!
+      const total = await ChatEvent.query()
+        .where('type', 'search')
+        .where('created_at', '>=', start)
+        .count('* as total')
+      return Number(total[0].$extras.total)
+    },
+    async search(query) {
+      const apiKey = env.get('TAVILY_API_KEY')?.release()
+      if (!apiKey) throw new SearchError('Chave da busca não configurada.')
+      return searchWeb(query, { apiKey })
     },
     commandCooldown: new Cooldown(() => COMMAND_COOLDOWN_SECONDS),
     async command(name: Exclude<ChatCommand, 'ajuda'>) {
@@ -101,7 +118,8 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         await putCached(key, answer, s.cacheTtlHours)
       },
     },
-    ask: async (question, player) => runAsk({ question, source: 'chat', player }),
+    ask: async (question, player, searchContext) =>
+      runAsk({ question, source: 'chat', player, searchContext: searchContext ?? null }),
     async send(line) {
       const rcon = rconConfigFromEnv()
       if (!rcon) {

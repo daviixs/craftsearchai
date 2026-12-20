@@ -17,6 +17,8 @@ interface Settings {
   botTrigger: string
   difficultyByChat: boolean
   difficultyPlayers: string
+  searchEnabled: boolean
+  searchDailyLimit: number
 }
 
 interface FreeModel {
@@ -102,6 +104,8 @@ export default function SettingsPage() {
             .map((name) => name.trim())
             .filter(Boolean)
             .join(','),
+          searchEnabled: form.searchEnabled,
+          searchDailyLimit: form.searchDailyLimit,
         }),
       })
       setForm(saved)
@@ -226,6 +230,31 @@ export default function SettingsPage() {
           <small className="muted">
             Nicks exatos do Minecraft, separados por vírgula (3 a 16 letras, números ou _). Vazio = ninguém pode usar.
           </small>
+        </label>
+
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={form.searchEnabled}
+            onChange={(e) => update('searchEnabled', e.target.checked)}
+          />
+          Permitir pesquisa na internet pelo chat
+        </label>
+        <small className="muted">
+          O jogador digita @{form.botTrigger || 'claude'} pesquisa seguido do termo. A busca usa a API Tavily e gasta crédito
+          da chave. Desligado, o bot responde que a pesquisa está desligada.
+        </small>
+
+        <label>
+          Pesquisas por dia (todos os jogadores)
+          <input
+            type="number"
+            min={0}
+            max={1000}
+            value={form.searchDailyLimit}
+            onChange={(e) => update('searchDailyLimit', Number(e.target.value))}
+          />
+          <small className="muted">0 = sem limite próprio de pesquisas. O limite geral de perguntas continua valendo.</small>
         </label>
 
         <label>

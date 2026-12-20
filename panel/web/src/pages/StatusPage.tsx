@@ -8,6 +8,8 @@ interface Status {
   commandsToday: { name: string; total: number }[]
   actionsToday: { applied: number; denied: number; expired: number }
   difficultyByChat: boolean
+  searchEnabled: boolean
+  searchToday: { total: number; errors: number; dailyLimit: number }
   cache: { entries: number; hitsToday: number; ttlHours: number; savedTodayUsd: number }
   budget: { spentTodayUsd: number; dailyCapUsd: number; pricesConfigured: boolean }
   provider: string
@@ -136,6 +138,24 @@ export default function StatusPage() {
           <tr>
             <td>Confirmação expirada</td>
             <td>{status.actionsToday.expired}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Pesquisa na internet</h3>
+      <p className="muted">{status.searchEnabled ? 'Ligada no painel.' : 'Desligada no painel.'}</p>
+      <table>
+        <tbody>
+          <tr>
+            <td>Pesquisas hoje</td>
+            <td>
+              {status.searchToday.total}
+              {status.searchToday.dailyLimit > 0 ? ` de ${status.searchToday.dailyLimit}` : ''}
+            </td>
+          </tr>
+          <tr>
+            <td>Falhas hoje</td>
+            <td>{status.searchToday.errors}</td>
           </tr>
         </tbody>
       </table>

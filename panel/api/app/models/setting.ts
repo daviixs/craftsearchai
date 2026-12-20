@@ -57,6 +57,14 @@ export default class Setting extends BaseModel {
   @column({ columnName: 'difficulty_players' })
   declare difficultyPlayers: string
 
+  /** Liga o comando pesquisa (busca na internet). Desligado por padrão. */
+  @column({ columnName: 'search_enabled' })
+  declare searchEnabled: boolean
+
+  /** Pesquisas por dia, somando todos os jogadores. 0 = sem limite próprio. */
+  @column({ columnName: 'search_daily_limit' })
+  declare searchDailyLimit: number
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 
@@ -80,6 +88,8 @@ export default class Setting extends BaseModel {
       cacheTtlHours: DEFAULT_CACHE_TTL_HOURS,
       difficultyByChat: false,
       difficultyPlayers: '',
+      searchEnabled: false,
+      searchDailyLimit: 20,
     })
   }
 

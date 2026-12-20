@@ -29,6 +29,10 @@ export const updateSettingValidator = vine.create({
     .regex(/^(?:[A-Za-z0-9_]{3,16}(?:,[A-Za-z0-9_]{3,16}){0,19})?$/)
     .nullable()
     .optional(),
+  /** Comando pesquisa (busca na internet). Desligado por padrão. */
+  searchEnabled: vine.boolean().optional(),
+  /** Pesquisas por dia, somando todos os jogadores. 0 = sem limite próprio. */
+  searchDailyLimit: vine.number().min(0).max(1000).optional(),
 })
 
 export const sandboxValidator = vine.create({

@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { formatDifficulty, formatOnline, helpLines, matchCommand, normalizeQuestion } from '#services/chat/commands'
+import { formatDifficulty, formatOnline, helpLines, matchCommand, normalizeQuestion, parseSearch } from '#services/chat/commands'
 
 test.group('chat: normalização de comandos', () => {
   test('ignora maiúsculas, acento, pontuação e espaços extras', ({ assert }) => {
@@ -55,5 +55,27 @@ test.group('chat: formatação de comandos', () => {
     for (const line of helpLines('claude')) {
       assert.isBelow(line.length, 180)
     }
+  })
+})
+
+test.group('chat: pesquisa', () => {
+  test('reconhece pesquisa com termo e preserva o texto original', ({ assert }) => {
+    assert.deepEqual(parseSearch('pesquisa como fazer uma cama'), { query: 'como fazer uma cama' })
+    assert.deepEqual(parseSearch('Pesquisa: Cama?'), { query: 'Cama?' })
+  })
+
+  test('termo curto ou longo demais pede o uso correto', ({ assert }) => {
+    assert.equal(parseSearch('pesquisa ab'), 'usage')
+    assert.equal(parseSearch('pesquisa'), 'usage')
+    assert.equal(parseSearch(`pesquisa ${'a'.repeat(151)}`), 'usage')
+  })
+
+  test('outra pergunta não é pesquisa', ({ assert }) => {
+    assert.isNull(parseSearch('como faço o cadastro?'))
+    assert.isNull(parseSearch('pesquisar algo'))
+  })
+
+  test('ajuda mostra o comando de pesquisa', ({ assert }) => {
+    assert.isTrue(helpLines('bot').some((l) => l.includes('@bot pesquisa <termo>')))
   })
 })

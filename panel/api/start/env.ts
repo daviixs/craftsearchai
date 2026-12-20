@@ -42,6 +42,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   CHAT_LOG_SSH_HOST: Env.schema.string.optional(),
   CHAT_LOG_SSH_FILE: Env.schema.string.optional(),
 
+  // Pesquisa na internet (comando pesquisa, API Tavily). Sem a chave, o comando responde que está indisponível.
+  TAVILY_API_KEY: Env.schema.secret.optional(),
+
   // Orçamento (fase 4). Preços em US$ por milhão de tokens.
   PRICE_INPUT_PER_MTOK: Env.schema.number.optional(),
   PRICE_OUTPUT_PER_MTOK: Env.schema.number.optional(),

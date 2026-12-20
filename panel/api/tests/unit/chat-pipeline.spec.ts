@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { createPipeline, type PipelineDeps } from '#services/chat/pipeline'
 import { Cooldown } from '#services/chat/limits'
 import type { AskOutcome } from '#services/ask_service'
+import { buildResultsBlock } from '#services/search/format'
 
 const LINE = (player: string, text: string) => `[18:00:00 INFO]: [Not Secure] <${player}> ${text}`
 
@@ -14,7 +15,7 @@ function fakeDeps(
   const saved: { key: string; answer: string }[] = []
   const clock = overrides.clock ?? { t: 0 }
   const deps: PipelineDeps = {
-    settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [] }),
+    settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [], searchEnabled: false, searchDailyLimit: 20 }),
     countChatToday: async () => 0,
     ask: async (question) => {
       asks.push(question)
@@ -35,6 +36,8 @@ function fakeDeps(
     },
     now: () => clock.t,
     setDifficulty: async () => {},
+    countSearchesToday: async () => 0,
+    search: async () => [],
     cooldown: new Cooldown(() => 30, () => clock.t),
     commandCooldown: new Cooldown(() => 5, () => clock.t),
     command: async () => 'Dificuldade atual: Difícil.',
@@ -60,7 +63,7 @@ test.group('chat: pipeline', () => {
 
   test('bot desligado descarta sem chamar a IA', async ({ assert }) => {
     const { handle, asks, events } = fakeDeps({
-      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [] }),
+      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [], searchEnabled: false, searchDailyLimit: 20 }),
     })
     await handle(LINE('davizx_', '@claude oi'))
     assert.lengthOf(asks, 0)
@@ -96,7 +99,7 @@ test.group('chat: pipeline', () => {
 
   test('limite diário atingido avisa e não chama a IA', async ({ assert }) => {
     const { handle, asks, sent, events } = fakeDeps({
-      settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 0, dailyLimit: 5, difficultyByChat: false, difficultyPlayers: [] }),
+      settings: async () => ({ botEnabled: true, botTrigger: 'claude', cooldownSeconds: 0, dailyLimit: 5, difficultyByChat: false, difficultyPlayers: [], searchEnabled: false, searchDailyLimit: 20 }),
       countChatToday: async () => 5,
     })
     await handle(LINE('davizx_', '@claude oi'))
@@ -203,7 +206,7 @@ test.group('chat: comandos fixos', () => {
 
   test('bot desligado silencia comandos também', async ({ assert }) => {
     const { handle, sent, events } = fakeDeps({
-      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [] }),
+      settings: async () => ({ botEnabled: false, botTrigger: 'claude', cooldownSeconds: 30, dailyLimit: 200, difficultyByChat: false, difficultyPlayers: [], searchEnabled: false, searchDailyLimit: 20 }),
     })
     await handle(LINE('davizx_', '@claude online'))
     assert.deepEqual(events, ['disabled'])
@@ -287,6 +290,8 @@ test.group('chat: pipeline de dificuldade', () => {
     dailyLimit: 200,
     difficultyByChat: true,
     difficultyPlayers: ['davizx_'],
+    searchEnabled: false,
+    searchDailyLimit: 20,
   }
 
   test('pedido e confirmação do autorizado aplicam a dificuldade sem chamar a IA', async ({ assert }) => {
@@ -354,5 +359,129 @@ test.group('chat: pipeline de dificuldade', () => {
     await handle(LINE('davizx_', '@claude dificuldade facil'))
     assert.lengthOf(applied, 0)
     assert.deepEqual(events, ['disabled'])
+  })
+})
+
+test.group('chat: pipeline de pesquisa', () => {
+  const SEARCH_ON = {
+    botEnabled: true,
+    botTrigger: 'claude',
+    cooldownSeconds: 30,
+    dailyLimit: 200,
+    difficultyByChat: false,
+    difficultyPlayers: [],
+    searchEnabled: true,
+    searchDailyLimit: 20,
+  }
+  const HITS = [{ title: 'Cama', url: 'https://www.wikipedia.org/cama', snippet: 'Receita de cama.' }]
+
+  test('pesquisa sem termo devolve o uso, sem IA e sem busca', async ({ assert }) => {
+    let searched = 0
+    const { handle, asks, sent } = fakeDeps({
+      settings: async () => SEARCH_ON,
+      search: async () => {
+        searched++
+        return HITS
+      },
+    })
+    await handle(LINE('davizx_', '@claude pesquisa ab'))
+    assert.lengthOf(asks, 0)
+    assert.equal(searched, 0)
+    assert.include(sent[0], 'pesquisa <termo>')
+  })
+
+  test('pesquisa desligada no painel não busca', async ({ assert }) => {
+    let searched = 0
+    const { handle, asks, sent, events } = fakeDeps({
+      settings: async () => ({ ...SEARCH_ON, searchEnabled: false }),
+      search: async () => {
+        searched++
+        return HITS
+      },
+    })
+    await handle(LINE('davizx_', '@claude pesquisa cama'))
+    assert.equal(searched, 0)
+    assert.lengthOf(asks, 0)
+    assert.deepEqual(events, ['disabled'])
+    assert.include(sent[0], 'desligada no painel')
+  })
+
+  test('busca com resultados chama a IA com o contexto, envia fontes e não grava cache', async ({ assert }) => {
+    const contexts: unknown[] = []
+    const { handle, sent, events, saved } = fakeDeps({
+      settings: async () => SEARCH_ON,
+      search: async () => HITS,
+      ask: async (question, _player, ctx) => {
+        contexts.push({ question, ctx })
+        return {
+          response: { status: 'ok', answer: 'Cama se faz com lã.' } as unknown as AskOutcome['response'],
+          blockedBy: null,
+          usedTools: false,
+          filtered: false,
+        }
+      },
+    })
+    await handle(LINE('davizx_', '@claude pesquisa como fazer cama'))
+    assert.deepEqual(contexts, [
+      {
+        question: 'como fazer cama',
+        ctx: { block: buildResultsBlock(HITS).text, sources: ['wikipedia.org'] },
+      },
+    ])
+    assert.deepEqual(events, ['search'])
+    assert.include(sent[0], 'Cama se faz com lã.')
+    assert.include(sent[0], 'Fontes: wikipedia.org')
+    assert.lengthOf(saved, 0)
+  })
+
+  test('busca que falha responde indisponível, sem IA', async ({ assert }) => {
+    const { handle, asks, sent, events } = fakeDeps({
+      settings: async () => SEARCH_ON,
+      search: async () => {
+        throw new Error('Falha de rede na busca.')
+      },
+    })
+    await handle(LINE('davizx_', '@claude pesquisa cama'))
+    assert.lengthOf(asks, 0)
+    assert.deepEqual(events, ['search', 'search_error'])
+    assert.include(sent[0], 'Pesquisa indisponível agora')
+  })
+
+  test('sem resultados responde sem chamar a IA', async ({ assert }) => {
+    const { handle, asks, sent } = fakeDeps({ settings: async () => SEARCH_ON, search: async () => [] })
+    await handle(LINE('davizx_', '@claude pesquisa xyzabc'))
+    assert.lengthOf(asks, 0)
+    assert.include(sent[0], 'Não encontrei resultados')
+  })
+
+  test('limite diário de pesquisas bloqueia sem buscar', async ({ assert }) => {
+    let searched = 0
+    const { handle, events, sent } = fakeDeps({
+      settings: async () => ({ ...SEARCH_ON, searchDailyLimit: 2 }),
+      countSearchesToday: async () => 2,
+      search: async () => {
+        searched++
+        return HITS
+      },
+    })
+    await handle(LINE('davizx_', '@claude pesquisa cama'))
+    assert.equal(searched, 0)
+    assert.deepEqual(events, ['daily_limit'])
+    assert.include(sent[0], 'Limite diário de pesquisas')
+  })
+
+  test('pesquisa dentro do cooldown não busca de novo', async ({ assert }) => {
+    let searched = 0
+    const { handle, events } = fakeDeps({
+      settings: async () => SEARCH_ON,
+      search: async () => {
+        searched++
+        return HITS
+      },
+    })
+    await handle(LINE('davizx_', '@claude pesquisa cama'))
+    await handle(LINE('davizx_', '@claude pesquisa lã branca'))
+    assert.equal(searched, 1)
+    assert.include(events, 'cooldown')
   })
 })
