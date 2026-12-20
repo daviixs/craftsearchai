@@ -49,8 +49,9 @@ export function helpLines(trigger: string): string[] {
   const t = `@${trigger}`
   return [
     `Comandos sem IA, sem gastar orçamento: ${t} online (ou jogadores), ${t} dificuldade, ${t} ajuda (ou comandos).`,
-    `Pergunte sobre o servidor com ${t} <pergunta>. Pesquise na internet com ${t} pesquisa <termo>.`,
-    `Trocar a dificuldade (só jogadores autorizados): ${t} dificuldade facil|normal|dificil|pacifico, depois ${t} confirmar em 30 s.`,
+    `Pergunte sobre o servidor com ${t} <pergunta>. Ex.: ${t} como faço o cadastro?`,
+    `Pesquisar na internet: ${t} pesquisa <termo>. A resposta vem com a fonte.`,
+    `Trocar a dificuldade (só jogadores autorizados): ${t} dificuldade facil | normal | dificil | pacifico, depois ${t} confirmar em 30 s.`,
     'Sou uma IA e converso sobre regras, cadastro, dificuldade e o mundo. Não passo IP, senhas nem dados internos.',
   ]
 }

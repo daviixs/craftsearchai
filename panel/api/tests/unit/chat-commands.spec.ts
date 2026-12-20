@@ -48,7 +48,7 @@ test.group('chat: formatação de comandos', () => {
     assert.isTrue(lines.some((l) => l.includes('@bot <pergunta>')))
     assert.isTrue(lines.some((l) => l.includes('Sou uma IA')))
     assert.isTrue(lines.some((l) => l.includes('regras')))
-    assert.isTrue(lines.some((l) => l.includes('@bot dificuldade facil|normal|dificil|pacifico')))
+    assert.isTrue(lines.some((l) => l.includes('@bot dificuldade facil | normal | dificil | pacifico')))
   })
 
   test('cada linha da ajuda cabe em uma mensagem do chat', ({ assert }) => {
