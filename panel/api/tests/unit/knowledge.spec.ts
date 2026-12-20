@@ -123,7 +123,7 @@ test.group('base de conhecimento: prompt', () => {
 
   test('sem contexto, diz que não há trecho correspondente', ({ assert }) => {
     const user = buildUserMessage('oi', '')
-    assert.include(user, 'Nenhum trecho')
+    assert.include(user, 'Não há trechos')
     assert.notInclude(user, '<contexto>')
   })
 })
