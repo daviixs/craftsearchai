@@ -12,6 +12,7 @@ import { answerWithTools } from '#services/tools/loop'
 import { dailyCapUsd, estimateNextUsd, spentTodayUsd } from '#services/budget'
 import { filterOutput, redact } from '#services/output_filter'
 import { recordEvent } from '#services/chat/events'
+import logger from '@adonisjs/core/services/logger'
 
 export const BUDGET_MESSAGE = 'Orçamento diário atingido; chamada não feita.'
 
@@ -123,6 +124,10 @@ export async function runAsk(input: AskInput): Promise<AskOutcome> {
     row.status = 'error'
     const message = error instanceof AiProviderError ? error.message : 'Erro inesperado ao chamar o provedor.'
     row.error = redact(message, secrets)
+    if (!(error instanceof AiProviderError)) {
+      // Motivo real fica no log do servidor, sem chave nem resposta crua.
+      logger.warn({ reason: redact((error as Error).name + ': ' + (error as Error).message, secrets) }, 'ia: erro fora do provedor')
+    }
   }
 
   await row.save()

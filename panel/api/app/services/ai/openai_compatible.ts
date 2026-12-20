@@ -82,7 +82,8 @@ export class OpenAICompatibleProvider implements AiProvider {
       throw new AiProviderError(`Provedor respondeu ${response.status}: ${await safeText(response)}`)
     }
 
-    const data = (await response.json()) as {
+    // Resposta 200 que não é JSON (página de erro, corpo cortado) é erro do provedor, não bug.
+    let data: {
       choices?: {
         message?: {
           content?: string | null
@@ -90,6 +91,11 @@ export class OpenAICompatibleProvider implements AiProvider {
         }
       }[]
       usage?: { prompt_tokens?: number; completion_tokens?: number }
+    }
+    try {
+      data = (await response.json()) as typeof data
+    } catch {
+      throw new AiProviderError('Resposta inválida do provedor.')
     }
 
     const message = data.choices?.[0]?.message
