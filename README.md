@@ -2,7 +2,7 @@
   <img src="docs/images/craftsearchai-icon.png" alt="CraftSearchAI: bloco de grama de Minecraft com efeito de vidro e o nome do projeto" width="256">
 </p>
 
-<h1 align="center">Claude no chat do Minecraft</h1>
+<h1 align="center">CraftSearchAI</h1>
 
 <p align="center"><b>Um assistente de IA que responde no chat do servidor de Minecraft, sem plugin e sem mod no servidor.</b></p>
 
