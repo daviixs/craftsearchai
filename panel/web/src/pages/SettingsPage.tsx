@@ -187,7 +187,7 @@ export default function SettingsPage() {
           )}
         </label>
 
-        <label className="row">
+        <label className="check">
           <input
             type="checkbox"
             checked={form.botEnabled}
@@ -213,7 +213,7 @@ export default function SettingsPage() {
           </small>
         </label>
 
-        <label className="row">
+        <label className="check">
           <input
             type="checkbox"
             checked={form.difficultyByChat}
@@ -239,7 +239,7 @@ export default function SettingsPage() {
           </small>
         </label>
 
-        <label className="row">
+        <label className="check">
           <input
             type="checkbox"
             checked={form.searchEnabled}

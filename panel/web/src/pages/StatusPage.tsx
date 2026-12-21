@@ -21,13 +21,13 @@ interface Status {
 }
 
 const BLOCK_LABELS: Record<string, string> = {
-  disabled: 'Bot desligado',
-  too_long: 'Pergunta longa',
+  disabled: 'Desligado',
+  too_long: 'Longa',
   cooldown: 'Cooldown',
-  daily_limit: 'Limite diário',
+  daily_limit: 'Limite',
   budget: 'Orçamento',
-  filter: 'Filtro de saída',
-  rcon_error: 'Falha ao enviar ao chat',
+  filter: 'Filtro',
+  rcon_error: 'Falha chat',
 }
 
 export default function StatusPage() {
@@ -53,128 +53,171 @@ export default function StatusPage() {
   }
 
   if (error) return <p className="error">{error}</p>
-  if (!status) return <p>Carregando…</p>
+  if (!status) return <p className="muted">Carregando…</p>
+
+  const spent = status.budget.spentTodayUsd
+  const okAnswers = Math.max(status.today.total - status.today.errors, 0)
+  const total = status.today.total
+  const okPct = total > 0 ? Math.round((okAnswers / total) * 100) : 0
+  const blocks = Object.entries(status.blockedToday).sort((a, b) => b[1] - a[1])
+  const maxBlock = Math.max(1, ...blocks.map(([, n]) => n))
+  const commandsTotal = status.commandsToday.reduce((sum, c) => sum + c.total, 0)
 
   return (
-    <section>
-      <h2>Status</h2>
-      <div className="grid">
-        <div className="card">
-          <span>Provedor</span>
-          <strong>{status.provider}</strong>
+    <section className="dash">
+      <div className="kpis">
+        <div className="card kpi tone-blue">
+          <span className="label">Perguntas hoje</span>
+          <span className="value">{total}</span>
+          <span className="badge">limite {status.dailyLimit}</span>
         </div>
-        <div className="card">
-          <span>Modelo</span>
-          <strong>{status.model}</strong>
+        <div className="card kpi tone-green">
+          <span className="label">Pesquisas hoje</span>
+          <span className="value">{status.searchToday.total}</span>
+          <span className="badge">
+            {status.searchToday.dailyLimit > 0 ? `de ${status.searchToday.dailyLimit}` : 'sem limite próprio'}
+          </span>
         </div>
-        <div className="card">
-          <span>Chave</span>
-          <strong>{status.keyConfigured ? 'Configurada' : 'Não configurada'}</strong>
+        <div className="card kpi tone-orange">
+          <span className="label">Gasto estimado</span>
+          <span className="value">US$ {spent.toFixed(4)}</span>
+          <span className="badge">teto US$ {status.budget.dailyCapUsd.toFixed(4)}</span>
         </div>
-        <div className="card">
-          <span>Perguntas hoje</span>
-          <strong>
-            {status.today.total} / {status.dailyLimit}
-          </strong>
-        </div>
-        <div className="card">
-          <span>Erros hoje</span>
-          <strong>{status.today.errors}</strong>
-        </div>
-        <div className="card">
-          <span>Bot no chat</span>
-          <strong>{status.botEnabled ? 'Ligado' : 'Desligado'}</strong>
-        </div>
-        <div className="card">
-          <span>Cache de respostas</span>
-          <strong>
-            {status.cache.entries} guardadas · {status.cache.hitsToday} acertos hoje
-          </strong>
-          <small className="muted">
-            Validade: {status.cache.ttlHours} h · economia estimada: US$ {status.cache.savedTodayUsd.toFixed(4)}
-          </small>
-          <button type="button" onClick={clearCache}>
-            Limpar cache
-          </button>
-        </div>
-        <div className="card">
-          <span>Gasto de hoje (estimado)</span>
-          <strong>
-            US$ {status.budget.spentTodayUsd.toFixed(4)} / {status.budget.dailyCapUsd.toFixed(4)}
-          </strong>
-          {!status.budget.pricesConfigured && <small className="muted">Preços não configurados</small>}
+        <div className="card kpi tone-violet">
+          <span className="label">Acertos do cache</span>
+          <span className="value">{status.cache.hitsToday}</span>
+          <span className="badge">{status.cache.entries} guardadas</span>
         </div>
       </div>
 
-      <h3>Comandos do bot (sem IA)</h3>
-      <p className="muted">
-        Respondidos direto pelo servidor, sem gastar orçamento. Jogadores digitam @{status.botTrigger} seguido do comando.
-      </p>
-      <table>
-        <tbody>
-          {status.commandsToday.map((c) => (
-            <tr key={c.name}>
-              <td>{c.name}</td>
-              <td>{c.total} hoje</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="dash-row" style={{ marginTop: 16 }}>
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <h3 style={{ margin: 0 }}>Bloqueios de hoje</h3>
+              <div className="sub">Mensagens que o bot não respondeu pela IA</div>
+            </div>
+          </div>
+          {blocks.length === 0 ? (
+            <p className="muted">Nenhum bloqueio hoje.</p>
+          ) : (
+            <div className="bars">
+              {blocks.map(([type, n]) => (
+                <div key={type} className="bar-col">
+                  <span className="n">{n}</span>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ height: `${(n / maxBlock) * 100}%` }} />
+                  </div>
+                  <span className="lbl">{BLOCK_LABELS[type] ?? type}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
-      <h3>Troca de dificuldade pelo chat</h3>
-      <p className="muted">
-        {status.difficultyByChat ? 'Ligada no painel.' : 'Desligada no painel: todo pedido é recusado.'}
-      </p>
-      <table>
-        <tbody>
-          <tr>
-            <td>Aplicadas hoje</td>
-            <td>{status.actionsToday.applied}</td>
-          </tr>
-          <tr>
-            <td>Recusadas hoje</td>
-            <td>{status.actionsToday.denied}</td>
-          </tr>
-          <tr>
-            <td>Confirmação expirada</td>
-            <td>{status.actionsToday.expired}</td>
-          </tr>
-        </tbody>
-      </table>
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <h3 style={{ margin: 0 }}>Respostas de hoje</h3>
+              <div className="sub">Respondidas com sucesso e com erro</div>
+            </div>
+          </div>
+          <div className="donut-wrap">
+            <div
+              className="donut"
+              style={{
+                background:
+                  total > 0
+                    ? `conic-gradient(var(--primary) 0 ${okPct}%, var(--danger) ${okPct}% 100%)`
+                    : '#e2e8f0',
+              }}
+            >
+              <div className="donut-center">
+                <strong>{total}</strong>
+                <span>perguntas</span>
+              </div>
+            </div>
+            <div className="legend">
+              <div className="legend-row">
+                <span className="dot" style={{ background: 'var(--primary)' }} />
+                Respondidas <span className="val">{okAnswers}</span>
+              </div>
+              <div className="legend-row">
+                <span className="dot" style={{ background: 'var(--danger)' }} />
+                Com erro <span className="val">{status.today.errors}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
-      <h3>Pesquisa na internet</h3>
-      <p className="muted">{status.searchEnabled ? 'Ligada no painel.' : 'Desligada no painel.'}</p>
-      <table>
-        <tbody>
-          <tr>
-            <td>Pesquisas hoje</td>
-            <td>
-              {status.searchToday.total}
-              {status.searchToday.dailyLimit > 0 ? ` de ${status.searchToday.dailyLimit}` : ''}
-            </td>
-          </tr>
-          <tr>
-            <td>Falhas hoje</td>
-            <td>{status.searchToday.errors}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <h3>Bloqueios de hoje</h3>
-      {Object.keys(status.blockedToday).length === 0 ? (
-        <p className="muted">Nenhum bloqueio.</p>
-      ) : (
-        <table>
-          <tbody>
-            {Object.entries(status.blockedToday).map(([type, total]) => (
-              <tr key={type}>
-                <td>{BLOCK_LABELS[type] ?? type}</td>
-                <td>{total}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-head">
+          <div>
+            <h3 style={{ margin: 0 }}>Resumo do bot</h3>
+            <div className="sub">Comandos, ações, pesquisa e a chave da IA</div>
+          </div>
+          <button type="button" className="secondary" onClick={clearCache}>
+            Limpar cache
+          </button>
+        </div>
+        <div className="list">
+          <div className="list-row tone-blue">
+            <div className="list-ico">
+              <span>⌘</span>
+            </div>
+            <div>
+              <div className="t">Comandos sem IA</div>
+              <div className="s">
+                {status.commandsToday.map((c) => `${c.name} ${c.total}`).join(' · ')} · digite @{status.botTrigger}
+              </div>
+            </div>
+            <div className="v">{commandsTotal}</div>
+          </div>
+          <div className="list-row tone-orange">
+            <div className="list-ico">
+              <span>⚡</span>
+            </div>
+            <div>
+              <div className="t">Troca de dificuldade pelo chat</div>
+              <div className="s">
+                {status.difficultyByChat ? 'Ligada' : 'Desligada'} · recusadas {status.actionsToday.denied} · expiradas{' '}
+                {status.actionsToday.expired}
+              </div>
+            </div>
+            <div className="v">{status.actionsToday.applied} aplicadas</div>
+          </div>
+          <div className="list-row tone-green">
+            <div className="list-ico">
+              <span>🔎</span>
+            </div>
+            <div>
+              <div className="t">Pesquisa na internet</div>
+              <div className="s">
+                {status.searchEnabled ? 'Ligada' : 'Desligada'} · falhas {status.searchToday.errors}
+              </div>
+            </div>
+            <div className="v">{status.searchToday.total} hoje</div>
+          </div>
+          <div className="list-row tone-violet">
+            <div className="list-ico">
+              <span>🔑</span>
+            </div>
+            <div>
+              <div className="t">Chave e modelo</div>
+              <div className="s">
+                {status.provider} · {status.model}
+              </div>
+            </div>
+            <div className="v">{status.keyConfigured ? 'Configurada' : 'Falta'}</div>
+          </div>
+        </div>
+        <p className="muted" style={{ marginTop: 16 }}>
+          Cache: {status.cache.entries} guardadas, validade {status.cache.ttlHours} h, economia estimada US${' '}
+          {status.cache.savedTodayUsd.toFixed(4)} hoje.
+          {!status.budget.pricesConfigured && ' Preços não configurados: o gasto aparece como zero.'}
+        </p>
+      </div>
     </section>
   )
 }
