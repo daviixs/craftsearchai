@@ -23,6 +23,10 @@ Jogadores escrevem `@claude <pergunta>` no chat e recebem a resposta no próprio
 programa externo lê o log do servidor e responde pelo RCON, então nada precisa ser instalado dentro do
 Minecraft. Um painel web controla o provedor de IA, o modelo, os limites de uso e as ações permitidas.
 
+<p align="center">
+  <img src="docs/images/painel-status.png" alt="Painel: página de status com contadores do dia e gráficos" width="100%">
+</p>
+
 ## Por que este projeto
 
 - **Sem plugin e sem mod.** O servidor não sabe que existe um bot. Basta o log do chat e o RCON.
@@ -82,6 +86,10 @@ Um painel protegido por senha de administrador, para configurar tudo sem mexer e
 - **Prompt**: o texto que define a personalidade e as regras do bot, com prévia antes de salvar.
 - **Base**: trechos de conhecimento sobre o servidor, usados nas respostas quando existem.
 - **Respostas**: histórico de perguntas, respostas e erros.
+
+<p align="center">
+  <img src="docs/images/painel-configuracao.png" alt="Painel: configuração de IA, com provedor, modelo, gatilho e limites" width="100%">
+</p>
 
 ## Provedores de IA
 
