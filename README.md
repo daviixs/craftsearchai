@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/craftsearchai-banner.png" alt="craftsearchai: bloco de grama de Minecraft com o nome do projeto" width="100%">
+</p>
+
 <h1 align="center">Claude no chat do Minecraft</h1>
 
 <p align="center"><b>Um assistente de IA que responde no chat do servidor de Minecraft, sem plugin e sem mod no servidor.</b></p>
