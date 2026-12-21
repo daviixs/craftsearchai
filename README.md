@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/craftsearchai-banner.png" alt="craftsearchai: bloco de grama de Minecraft com o nome do projeto" width="100%">
+  <img src="docs/images/craftsearchai-icon.png" alt="CraftSearchAI: bloco de grama de Minecraft com efeito de vidro e o nome do projeto" width="256">
 </p>
 
 <h1 align="center">Claude no chat do Minecraft</h1>
