@@ -19,13 +19,26 @@ export function costUsd(inputTokens: number, outputTokens: number): number {
 }
 
 /** Gasto do dia. Chamada sem contagem de tokens conta pelo pior caso (maxTokens). */
+/**
+ * Tokens que uma linha representa no orçamento, ou null se não houve gasto.
+ * Cache nunca gasta; erro sem tokens é erro antes da chamada.
+ */
+export function tokensCharged(
+  row: { source: string; status: string; inputTokens: number | null; outputTokens: number | null },
+  maxTokens: number,
+): { input: number; output: number } | null {
+  if (row.source === 'cache') return null
+  if (row.status === 'error' && row.inputTokens === null) return null
+  return { input: row.inputTokens ?? 0, output: row.outputTokens ?? maxTokens }
+}
+
 export async function spentTodayUsd(maxTokens: number): Promise<number> {
   const start = DateTime.now().startOf('day').toSQL()!
   const rows = await Response.query().where('created_at', '>=', start)
   let total = 0
   for (const row of rows) {
-    if (row.status === 'error' && row.inputTokens === null) continue
-    total += costUsd(row.inputTokens ?? 0, row.outputTokens ?? maxTokens)
+    const charged = tokensCharged(row, maxTokens)
+    if (charged) total += costUsd(charged.input, charged.output)
   }
   return total
 }

@@ -17,6 +17,7 @@ import ResponsesController from '#controllers/responses_controller'
 import StatusController from '#controllers/status_controller'
 import KnowledgeController from '#controllers/knowledge_controller'
 import ModelsController from '#controllers/models_controller'
+import CacheController from '#controllers/cache_controller'
 
 router.get('/', () => {
   return { name: 'claude-chat-bridge api' }
@@ -39,6 +40,8 @@ router
         router.post('sandbox', [ResponsesController, 'sandbox'])
 
         router.get('models', [ModelsController, 'index'])
+
+        router.post('cache/clear', [CacheController, 'clear'])
 
         router.get('knowledge', [KnowledgeController, 'index'])
         router.post('knowledge/reload', [KnowledgeController, 'reload'])

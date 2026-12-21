@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api'
 
-type Provider = 'openrouter' | 'anthropic' | 'custom'
+type Provider = 'openrouter' | 'anthropic' | 'deepseek' | 'custom'
 
 interface Settings {
   provider: Provider
@@ -12,8 +12,13 @@ interface Settings {
   maxTokens: number
   cooldownSeconds: number
   dailyLimit: number
+  cacheTtlHours: number
   botEnabled: boolean
   botTrigger: string
+  difficultyByChat: boolean
+  difficultyPlayers: string
+  searchEnabled: boolean
+  searchDailyLimit: number
 }
 
 interface FreeModel {
@@ -31,6 +36,7 @@ interface TestResult {
 const DEFAULT_MODEL: Record<Provider, string> = {
   openrouter: 'openrouter/free',
   anthropic: 'claude-haiku-5-5',
+  deepseek: 'deepseek-chat',
   custom: '',
 }
 
@@ -89,8 +95,18 @@ export default function SettingsPage() {
           maxTokens: form.maxTokens,
           cooldownSeconds: form.cooldownSeconds,
           dailyLimit: form.dailyLimit,
+          cacheTtlHours: form.cacheTtlHours,
           botEnabled: form.botEnabled,
           botTrigger: form.botTrigger,
+          difficultyByChat: form.difficultyByChat,
+          // Nicks sem espaço, separados por vírgula. Vazio = ninguém.
+          difficultyPlayers: form.difficultyPlayers
+            .split(',')
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .join(','),
+          searchEnabled: form.searchEnabled,
+          searchDailyLimit: form.searchDailyLimit,
         }),
       })
       setForm(saved)
@@ -127,6 +143,7 @@ export default function SettingsPage() {
           >
             <option value="openrouter">OpenRouter</option>
             <option value="anthropic">Anthropic (direto)</option>
+            <option value="deepseek">DeepSeek (direto)</option>
             <option value="custom">Endpoint personalizado (OpenAI-compatível)</option>
           </select>
         </label>
@@ -161,11 +178,16 @@ export default function SettingsPage() {
             <input value={form.model} onChange={(e) => update('model', e.target.value)} required />
           )}
           {form.provider === 'openrouter' && (
-            <small className="muted">Só modelos gratuitos com suporte a ferramentas.</small>
+            <small className="muted">
+              Só modelos gratuitos com suporte a ferramentas. Se o escolhido falhar, o bot tenta os modelos de reserva.
+            </small>
+          )}
+          {form.provider === 'deepseek' && (
+            <small className="muted">Use deepseek-chat (padrão) ou deepseek-reasoner. A chave do DeepSeek vai no campo "Chave da API".</small>
           )}
         </label>
 
-        <label className="row">
+        <label className="check">
           <input
             type="checkbox"
             checked={form.botEnabled}
@@ -189,6 +211,57 @@ export default function SettingsPage() {
           <small className="muted">
             Os jogadores escrevem @{form.botTrigger || 'claude'} seguido da pergunta. Use só letras, números e _ (2 a 16 caracteres).
           </small>
+        </label>
+
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.difficultyByChat}
+            onChange={(e) => update('difficultyByChat', e.target.checked)}
+          />
+          Permitir trocar a dificuldade pelo chat
+        </label>
+        <small className="muted">
+          Ação que muda o servidor ao vivo. O jogador digita @{form.botTrigger || 'claude'} dificuldade facil|normal|dificil|pacifico
+          e depois @{form.botTrigger || 'claude'} confirmar em 30 s. Desligado, o bot recusa todos os pedidos.
+        </small>
+
+        <label>
+          Jogadores autorizados
+          <input
+            type="text"
+            value={form.difficultyPlayers}
+            placeholder="nick1,nick2"
+            onChange={(e) => update('difficultyPlayers', e.target.value)}
+          />
+          <small className="muted">
+            Nicks exatos do Minecraft, separados por vírgula (3 a 16 letras, números ou _). Vazio = ninguém pode usar.
+          </small>
+        </label>
+
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.searchEnabled}
+            onChange={(e) => update('searchEnabled', e.target.checked)}
+          />
+          Permitir pesquisa na internet pelo chat
+        </label>
+        <small className="muted">
+          O jogador digita @{form.botTrigger || 'claude'} pesquisa seguido do termo. A busca usa a API Tavily e gasta crédito
+          da chave. Desligado, o bot responde que a pesquisa está desligada.
+        </small>
+
+        <label>
+          Pesquisas por dia (todos os jogadores)
+          <input
+            type="number"
+            min={0}
+            max={1000}
+            value={form.searchDailyLimit}
+            onChange={(e) => update('searchDailyLimit', Number(e.target.value))}
+          />
+          <small className="muted">0 = sem limite próprio de pesquisas. O limite geral de perguntas continua valendo.</small>
         </label>
 
         <label>
@@ -232,6 +305,19 @@ export default function SettingsPage() {
               value={form.dailyLimit}
               onChange={(e) => update('dailyLimit', Number(e.target.value))}
             />
+          </label>
+          <label>
+            Validade do cache (horas)
+            <input
+              type="number"
+              min={1}
+              max={168}
+              value={form.cacheTtlHours}
+              onChange={(e) => update('cacheTtlHours', Number(e.target.value))}
+            />
+            <small className="muted">
+              Pergunta igual dentro desse prazo não chama a IA de novo. Máximo de 168 h (uma semana).
+            </small>
           </label>
         </div>
 

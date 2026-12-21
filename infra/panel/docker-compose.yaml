@@ -1,0 +1,39 @@
+# Painel na VPS (Coolify). Sem domínio: acesso pelo túnel SSH.
+# A API entra na rede "coolify" para alcançar o RCON do container do Minecraft.
+services:
+  api:
+    build: ../../panel/api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3333
+      LOG_LEVEL: info
+      APP_URL: http://localhost
+      SESSION_DRIVER: cookie
+      DB_DATABASE: db.sqlite3
+      APP_KEY: ${APP_KEY}
+      RCON_HOST: ${RCON_HOST}
+      RCON_PORT: 25575
+      RCON_PASSWORD: ${RCON_PASSWORD}
+      CHAT_LOG_SOURCE: file
+      CHAT_LOG_PATH: /mc-logs/latest.log
+    volumes:
+      - panel-data:/app/tmp
+      - ${MC_LOGS_DIR}:/mc-logs:ro
+    networks: [default, coolify]
+
+  web:
+    build: ../../panel/web
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8093:80"
+    networks: [default]
+
+volumes:
+  panel-data:
+
+networks:
+  coolify:
+    external: true

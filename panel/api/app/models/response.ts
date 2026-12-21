@@ -8,7 +8,7 @@ export default class Response extends BaseModel {
   declare id: number
 
   @column()
-  declare source: 'sandbox' | 'chat'
+  declare source: 'sandbox' | 'chat' | 'cache'
 
   @column()
   declare player: string | null

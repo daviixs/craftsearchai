@@ -7,6 +7,23 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AnswerCacheSchema extends BaseModel {
+  static $columns = ['answer', 'createdAt', 'expiresAt', 'hits', 'id', 'key'] as const
+  $columns = AnswerCacheSchema.$columns
+  @column()
+  declare answer: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column()
+  declare hits: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare key: string
+}
+
 export class AuthAccessTokenSchema extends BaseModel {
   static $columns = ['abilities', 'createdAt', 'expiresAt', 'hash', 'id', 'lastUsedAt', 'name', 'tokenableId', 'type', 'updatedAt'] as const
   $columns = AuthAccessTokenSchema.$columns
@@ -79,7 +96,7 @@ export class ResponseSchema extends BaseModel {
 }
 
 export class SettingSchema extends BaseModel {
-  static $columns = ['apiKeyEncrypted', 'baseUrl', 'botEnabled', 'botTrigger', 'cooldownSeconds', 'createdAt', 'dailyLimit', 'id', 'maxTokens', 'model', 'provider', 'systemPrompt', 'updatedAt'] as const
+  static $columns = ['apiKeyEncrypted', 'baseUrl', 'botEnabled', 'botTrigger', 'cacheTtlHours', 'cooldownSeconds', 'createdAt', 'dailyLimit', 'difficultyByChat', 'difficultyPlayers', 'id', 'maxTokens', 'model', 'provider', 'systemPrompt', 'updatedAt'] as const
   $columns = SettingSchema.$columns
   @column()
   declare apiKeyEncrypted: string | null
@@ -90,11 +107,17 @@ export class SettingSchema extends BaseModel {
   @column()
   declare botTrigger: string
   @column()
+  declare cacheTtlHours: number
+  @column()
   declare cooldownSeconds: number
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
   declare dailyLimit: number
+  @column()
+  declare difficultyByChat: boolean
+  @column()
+  declare difficultyPlayers: string
   @column({ isPrimary: true })
   declare id: number
   @column()

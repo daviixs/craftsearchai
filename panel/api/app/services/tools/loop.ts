@@ -19,6 +19,8 @@ export interface LoopOutput {
   text: string
   inputTokens: number | null
   outputTokens: number | null
+  /** True se o modelo chamou pelo menos uma ferramenta. Resposta assim depende de dados ao vivo. */
+  usedTools: boolean
 }
 
 /**
@@ -46,7 +48,7 @@ export async function answerWithTools(
     count(out)
 
     if (out.toolCalls.length === 0) {
-      return { text: requireText(out.text), inputTokens, outputTokens }
+      return { text: requireText(out.text), inputTokens, outputTokens, usedTools: turns.length > 0 }
     }
 
     const calls = out.toolCalls.slice(0, MAX_CALLS_PER_ROUND)
@@ -58,7 +60,7 @@ export async function answerWithTools(
   // Resposta final forçada: sem ferramentas, então o modelo não pode pedir mais nenhuma.
   const final = await provider.complete({ ...input, turns })
   count(final)
-  return { text: requireText(final.text), inputTokens, outputTokens }
+  return { text: requireText(final.text), inputTokens, outputTokens, usedTools: turns.length > 0 }
 }
 
 async function runTool(call: ToolCall, byName: Map<string, ToolSpec>): Promise<ToolResult> {

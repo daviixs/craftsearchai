@@ -2,8 +2,20 @@ import env from '#start/env'
 import Setting from '#models/setting'
 import Response from '#models/response'
 import { runAsk } from '#services/ask_service'
-import { rconConfigFromEnv, sendChatLine } from '#services/rcon/commands'
+import { rconConfigFromEnv, runCommand, sendChatLine, setDifficulty } from '#services/rcon/commands'
+import { parsePlayerList } from '#services/chat/actions'
 import { Cooldown } from '#services/chat/limits'
+import { formatDifficulty, formatOnline, type ChatCommand } from '#services/chat/commands'
+import {
+  cacheKey,
+  currentFingerprint,
+  getCached,
+  putCached,
+  recordCacheHit,
+} from '#services/cache/answer_cache'
+import { activeTools } from '#services/tools/registry'
+import { searchWeb, SearchError } from '#services/search/tavily'
+import ChatEvent from '#models/chat_event'
 import { createPipeline, type PipelineDeps } from '#services/chat/pipeline'
 import { FileSource, SshSource, type LineSource } from '#services/chat/source'
 import { recordEvent } from '#services/chat/events'
@@ -30,6 +42,9 @@ export function createLineSource(): LineSource | null {
 /** Segundos de cooldown lidos das configurações a cada linha. */
 export const liveCooldown = { seconds: 30 }
 
+/** Cooldown dos comandos fixos (ajuda, online, dificuldade). Fixo, não configurável. */
+export const COMMAND_COOLDOWN_SECONDS = 5
+
 /** Dependências reais do pipeline: banco, IA e RCON. */
 export function defaultDeps(cooldown: Cooldown): PipelineDeps {
   return {
@@ -42,7 +57,16 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         botTrigger: s.botTrigger,
         cooldownSeconds: s.cooldownSeconds,
         dailyLimit: s.dailyLimit,
+        difficultyByChat: Boolean(s.difficultyByChat),
+        difficultyPlayers: parsePlayerList(s.difficultyPlayers),
+        searchEnabled: Boolean(s.searchEnabled),
+        searchDailyLimit: s.searchDailyLimit,
       }
+    },
+    async setDifficulty(value) {
+      const rcon = rconConfigFromEnv()
+      if (!rcon) throw new Error('RCON não configurado.')
+      await setDifficulty(rcon, value)
     },
     async countChatToday() {
       const start = DateTime.now().startOf('day').toSQL()!
@@ -52,7 +76,50 @@ export function defaultDeps(cooldown: Cooldown): PipelineDeps {
         .count('* as total')
       return Number(total[0].$extras.total)
     },
-    ask: async (question, player) => runAsk({ question, source: 'chat', player }),
+    async countSearchesToday() {
+      const start = DateTime.now().startOf('day').toSQL()!
+      const total = await ChatEvent.query()
+        .where('type', 'search')
+        .where('created_at', '>=', start)
+        .count('* as total')
+      return Number(total[0].$extras.total)
+    },
+    async search(query) {
+      const apiKey = env.get('TAVILY_API_KEY')?.release()
+      if (!apiKey) throw new SearchError('Chave da busca não configurada.')
+      return searchWeb(query, { apiKey })
+    },
+    commandCooldown: new Cooldown(() => COMMAND_COOLDOWN_SECONDS),
+    async command(name: Exclude<ChatCommand, 'ajuda'>) {
+      const rcon = rconConfigFromEnv()
+      if (!rcon) throw new Error('RCON não configurado.')
+      if (name === 'online') return formatOnline(await runCommand(rcon, 'list'))
+      return formatDifficulty(await runCommand(rcon, 'difficulty'))
+    },
+    cache: {
+      async lookup(question, player) {
+        const s = await Setting.current()
+        const key = cacheKey({
+          question,
+          provider: s.provider,
+          model: s.model,
+          systemPrompt: s.systemPrompt,
+          knowledgeFingerprint: await currentFingerprint(),
+          toolsEnabled: activeTools(rconConfigFromEnv()).length > 0,
+        })
+        const answer = await getCached(key)
+        if (answer) {
+          await recordCacheHit({ question, player, answer, provider: s.provider, model: s.model })
+        }
+        return { key, answer }
+      },
+      async save(key, answer) {
+        const s = await Setting.current()
+        await putCached(key, answer, s.cacheTtlHours)
+      },
+    },
+    ask: async (question, player, searchContext) =>
+      runAsk({ question, source: 'chat', player, searchContext: searchContext ?? null }),
     async send(line) {
       const rcon = rconConfigFromEnv()
       if (!rcon) {

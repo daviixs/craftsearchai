@@ -6,6 +6,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   'Você é o assistente do servidor de Minecraft. Responda em português, em no máximo 2 frases curtas, sem markdown.'
 
 export const DEFAULT_BOT_TRIGGER = 'claude'
+export const DEFAULT_CACHE_TTL_HOURS = 24
 
 export default class Setting extends BaseModel {
   static table = 'settings'
@@ -14,7 +15,7 @@ export default class Setting extends BaseModel {
   declare id: number
 
   @column()
-  declare provider: 'openrouter' | 'anthropic' | 'custom'
+  declare provider: 'openrouter' | 'anthropic' | 'deepseek' | 'custom'
 
   @column({ columnName: 'base_url' })
   declare baseUrl: string | null
@@ -44,6 +45,26 @@ export default class Setting extends BaseModel {
   @column({ columnName: 'bot_trigger' })
   declare botTrigger: string
 
+  /** Validade das respostas guardadas no cache, em horas. */
+  @column({ columnName: 'cache_ttl_hours' })
+  declare cacheTtlHours: number
+
+  /** Liga a troca de dificuldade pelo chat. Desligado por padrão. */
+  @column({ columnName: 'difficulty_by_chat' })
+  declare difficultyByChat: boolean
+
+  /** Nicks autorizados a trocar a dificuldade, separados por vírgula. */
+  @column({ columnName: 'difficulty_players' })
+  declare difficultyPlayers: string
+
+  /** Liga o comando pesquisa (busca na internet). Desligado por padrão. */
+  @column({ columnName: 'search_enabled' })
+  declare searchEnabled: boolean
+
+  /** Pesquisas por dia, somando todos os jogadores. 0 = sem limite próprio. */
+  @column({ columnName: 'search_daily_limit' })
+  declare searchDailyLimit: number
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 
@@ -64,6 +85,11 @@ export default class Setting extends BaseModel {
       dailyLimit: 200,
       botEnabled: true,
       botTrigger: DEFAULT_BOT_TRIGGER,
+      cacheTtlHours: DEFAULT_CACHE_TTL_HOURS,
+      difficultyByChat: false,
+      difficultyPlayers: '',
+      searchEnabled: false,
+      searchDailyLimit: 20,
     })
   }
 
